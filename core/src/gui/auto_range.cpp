@@ -73,18 +73,19 @@ void AutoRange::resetSettings() {
     setEmaRate(DEFAULT_EMA_RATE);
 }
 
-void AutoRange::snapToCurrent() {
-    snapRequested = true;
-}
-
-void AutoRange::process(const float* data, int width, int rawFFTSize) {
-    const bool doSnap = snapRequested.load();
-    // Stats are tracked when auto range is on, lines are shown, or a one-shot snap was requested
-    if ((!enabled && !drawLines && !doSnap) || !data || width <= 0) { return; }
+void AutoRange::process(const float* data, int width, int rawFFTSize, double viewBandwidth) {
+    // Stats are tracked when auto range is on or the lines are shown
+    if ((!enabled && !drawLines) || !data || width <= 0) { return; }
 
     // FFT size change (bin width) shifts the absolute noise floor; snap EMA instead of lagging
     if (rawFFTSize != lastSize) {
         lastSize = rawFFTSize;
+        resetRequested = true;
+    }
+
+    // Zooming changes how many bins are pooled per pixel, which moves the displayed noise floor; follow it instantly
+    if (viewBandwidth != lastViewBw) {
+        lastViewBw = viewBandwidth;
         resetRequested = true;
     }
 
@@ -105,8 +106,8 @@ void AutoRange::process(const float* data, int width, int rawFFTSize) {
     std::nth_element(scratch.begin(), scratch.begin() + mid, scratch.end());
     float median = scratch[mid];
 
-    // Update the EMAs (forced on reset, size change, or explicit snap)
-    if (resetRequested.exchange(false) || doSnap || !haveStats) {
+    // Update the EMAs (forced on reset, size change or zoom)
+    if (resetRequested.exchange(false) || !haveStats) {
         emaFloor = median;
         emaPeak = peak;
         haveStats = true;
@@ -124,26 +125,17 @@ void AutoRange::process(const float* data, int width, int rawFFTSize) {
     rangeMin = lo;
     rangeMax = hi;
 
-    // Apply continuously when auto-range is on, or once when the user asked for a snap
-    if (enabled || doSnap) {
+    // Apply continuously while auto-range is on
+    if (enabled) {
         gui::waterfall.setFFTMin(lo);
         gui::waterfall.setFFTMax(hi);
         gui::waterfall.setWaterfallMin(lo);
         gui::waterfall.setWaterfallMax(hi);
-
-        // Persist the levels so they remain after auto-range is turned off / after a snap
-        if (doSnap) {
-            core::configManager.acquire();
-            core::configManager.conf["min"] = lo;
-            core::configManager.conf["max"] = hi;
-            core::configManager.release(true);
-            snapRequested = false;
-        }
     }
 }
 
 void AutoRange::fftPushed(ImGui::WaterFall::FFTPushedArgs args, void* ctx) {
-    ((AutoRange*)ctx)->process(args.data, args.width, args.rawFFTSize);
+    ((AutoRange*)ctx)->process(args.data, args.width, args.rawFFTSize, args.viewBandwidth);
 }
 
 void AutoRange::fftRedraw(ImGui::WaterFall::FFTRedrawArgs args, void* ctx) {

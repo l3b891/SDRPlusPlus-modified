@@ -48,13 +48,6 @@ namespace autorangemenu {
         }
         if (ImGui::IsItemHovered()) { ImGui::SetTooltip("Extra dB shown above the max.\n0 = nothing above the max is visible."); }
 
-        if (ImGui::Button("Fit to current##_sdrpp_auto_range_snap", ImVec2(menuWidth, 0))) {
-            gui::autoRange.snapToCurrent();
-        }
-        if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("Recompute noise floor / peak from the next FFT frame\nand set the range immediately (one-shot).");
-        }
-
         if (ImGui::Button("Reset to default##_sdrpp_auto_range_reset", ImVec2(menuWidth, 0))) {
             gui::autoRange.resetSettings();
         }

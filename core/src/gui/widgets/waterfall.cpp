@@ -130,13 +130,28 @@ namespace ImGui {
         ImU32 shadow = ImGui::GetColorU32(ImGuiCol_PlotLines, 0.2);
         ImU32 text = ImGui::GetColorU32(ImGuiCol_Text);
         float textVOffset = 10.0f * style::uiScale;
+        double horizScale = (double)dataWidth / viewBandwidth;
+
+        FFTRedrawArgs args;
+        args.min = fftAreaMin;
+        args.max = fftAreaMax;
+        args.lowFreq = lowerFreq;
+        args.highFreq = upperFreq;
+        args.freqToPixelRatio = horizScale;
+        args.pixelToFreqRatio = viewBandwidth / (double)dataWidth;
+        args.window = window;
+
+        // Custom background (e.g. phosphor view), below everything else in the spectrum area
+        onFFTPreDraw.emit(args);
 
         // Vertical scale
         for (float line = startLine; line > fftMin; line -= vRange) {
             float yPos = fftAreaMax.y - ((line - fftMin) * scaleFactor);
-            window->DrawList->AddLine(ImVec2(fftAreaMin.x, roundf(yPos)),
-                                      ImVec2(fftAreaMax.x, roundf(yPos)),
-                                      IM_COL32(50, 50, 50, 255), style::uiScale);
+            if (fftGridVisible) {
+                window->DrawList->AddLine(ImVec2(fftAreaMin.x, roundf(yPos)),
+                                          ImVec2(fftAreaMax.x, roundf(yPos)),
+                                          IM_COL32(50, 50, 50, 255), style::uiScale);
+            }
             sprintf(buf, "%d", (int)line);
             ImVec2 txtSz = ImGui::CalcTextSize(buf);
             window->DrawList->AddText(ImVec2(fftAreaMin.x - txtSz.x - textVOffset, roundf(yPos - (txtSz.y / 2.0))), text, buf);
@@ -144,13 +159,14 @@ namespace ImGui {
 
         // Horizontal scale
         double startFreq = ceilf(lowerFreq / range) * range;
-        double horizScale = (double)dataWidth / viewBandwidth;
         float scaleVOfsset = 7 * style::uiScale;
         for (double freq = startFreq; freq < upperFreq; freq += range) {
             double xPos = fftAreaMin.x + ((freq - lowerFreq) * horizScale);
-            window->DrawList->AddLine(ImVec2(roundf(xPos), fftAreaMin.y + 1),
-                                      ImVec2(roundf(xPos), fftAreaMax.y),
-                                      IM_COL32(50, 50, 50, 255), style::uiScale);
+            if (fftGridVisible) {
+                window->DrawList->AddLine(ImVec2(roundf(xPos), fftAreaMin.y + 1),
+                                          ImVec2(roundf(xPos), fftAreaMax.y),
+                                          IM_COL32(50, 50, 50, 255), style::uiScale);
+            }
             window->DrawList->AddLine(ImVec2(roundf(xPos), fftAreaMax.y),
                                       ImVec2(roundf(xPos), fftAreaMax.y + scaleVOfsset),
                                       text, style::uiScale);
@@ -160,7 +176,7 @@ namespace ImGui {
         }
 
         // Data
-        if (latestFFT != NULL && fftLines != 0) {
+        if (fftTraceVisible && latestFFT != NULL && fftLines != 0) {
             for (int i = 1; i < dataWidth; i++) {
                 double aPos = fftAreaMax.y - ((latestFFT[i - 1] - fftMin) * scaleFactor);
                 double bPos = fftAreaMax.y - ((latestFFT[i] - fftMin) * scaleFactor);
@@ -168,8 +184,10 @@ namespace ImGui {
                 bPos = std::clamp<double>(bPos, fftAreaMin.y + 1, fftAreaMax.y);
                 window->DrawList->AddLine(ImVec2(fftAreaMin.x + i - 1, roundf(aPos)),
                                           ImVec2(fftAreaMin.x + i, roundf(bPos)), trace, 1.0);
-                window->DrawList->AddLine(ImVec2(fftAreaMin.x + i, roundf(bPos)),
-                                          ImVec2(fftAreaMin.x + i, fftAreaMax.y), shadow, 1.0);
+                if (fftTraceFillVisible) {
+                    window->DrawList->AddLine(ImVec2(fftAreaMin.x + i, roundf(bPos)),
+                                              ImVec2(fftAreaMin.x + i, fftAreaMax.y), shadow, 1.0);
+                }
             }
         }
 
@@ -185,14 +203,6 @@ namespace ImGui {
             }
         }
 
-        FFTRedrawArgs args;
-        args.min = fftAreaMin;
-        args.max = fftAreaMax;
-        args.lowFreq = lowerFreq;
-        args.highFreq = upperFreq;
-        args.freqToPixelRatio = horizScale;
-        args.pixelToFreqRatio = viewBandwidth / (double)dataWidth;
-        args.window = window;
         onFFTRedraw.emit(args);
 
         // X Axis
@@ -897,6 +907,9 @@ namespace ImGui {
         pushedArgs.data = latestFFT;
         pushedArgs.width = dataWidth;
         pushedArgs.rawFFTSize = rawFFTSize;
+        pushedArgs.viewBandwidth = viewBandwidth;
+        pushedArgs.viewOffset = viewOffset;
+        pushedArgs.centerFrequency = centerFreq;
 
         if (waterfallVisible) {
             doZoom(drawDataStart, drawDataSize, rawFFTSize, dataWidth, &rawFFTs[currentFFTLine * rawFFTSize], latestFFT);

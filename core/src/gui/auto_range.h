@@ -15,7 +15,8 @@ public:
 
     // Called from the DSP thread for each FFT frame (via WaterFall::onFFTPushed) with the display-resolution data.
     // rawFFTSize is the size of the FFT the data was reduced from (a change shifts the absolute noise floor).
-    void process(const float* data, int width, int rawFFTSize);
+    // A change of the view bandwidth (zoom) snaps the smoothed values to the new frame immediately.
+    void process(const float* data, int width, int rawFFTSize, double viewBandwidth);
 
     void setEnabled(bool enabled);
     bool isEnabled() const { return enabled; }
@@ -34,10 +35,6 @@ public:
     void resetPadding();
     // Resets padding and EMA rate
     void resetSettings();
-
-    // One-shot: on the next FFT frame, recompute median/peak and apply the range immediately
-    // (works whether auto-range is enabled or not).
-    void snapToCurrent();
 
     // Latest computed values (valid when hasStats() is true)
     bool hasStats() const { return haveStats; }
@@ -62,7 +59,6 @@ private:
     std::atomic<float> minPadding{ DEFAULT_MIN_PADDING };
     std::atomic<float> maxPadding{ DEFAULT_MAX_PADDING };
     std::atomic<bool> resetRequested{ true };
-    std::atomic<bool> snapRequested{ false };
 
     std::atomic<bool> haveStats{ false };
     std::atomic<float> emaFloor{ 0.0f };
@@ -72,6 +68,7 @@ private:
 
     std::vector<float> scratch;
     int lastSize = 0;
+    double lastViewBw = 0.0;
     EventHandler<ImGui::WaterFall::FFTRedrawArgs> redrawHandler;
     EventHandler<ImGui::WaterFall::FFTPushedArgs> pushedHandler;
 };

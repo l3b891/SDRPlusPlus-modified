@@ -181,6 +181,16 @@ namespace ImGui {
 
         Event<FFTRedrawArgs> onFFTRedraw;
 
+        // Emitted at the start of the spectrum drawing, before the grid and the trace (UI thread). Lets a listener
+        // draw a custom background into the spectrum area.
+        Event<FFTRedrawArgs> onFFTPreDraw;
+
+        // Parts of the spectrum plot that can be hidden when a listener of onFFTPreDraw replaces them.
+        // The axes, scale labels, hold line and VFOs are not affected.
+        bool fftGridVisible = true;
+        bool fftTraceVisible = true;     // the trace line
+        bool fftTraceFillVisible = true; // the translucent fill under the trace line
+
         // Emitted from pushFFT() (DSP thread) once a raw FFT frame has been reduced to display resolution
         // (one value per plot pixel, zoom/pan applied, same max-pooling as the plot and waterfall use),
         // before the frame is coloured into the waterfall. 'data' is only valid during the call.
@@ -188,6 +198,9 @@ namespace ImGui {
             float* data;
             int width;
             int rawFFTSize;
+            double viewBandwidth;
+            double viewOffset;
+            double centerFrequency;
         };
 
         Event<FFTPushedArgs> onFFTPushed;
