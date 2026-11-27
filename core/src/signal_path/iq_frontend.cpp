@@ -309,9 +309,6 @@ void IQFrontEnd::emitFrame() {
         for (int i = 0; i < N; i++) {
             fftBuf[i] = 10.0f * log10f((powerBuf[i] * scale) + 1e-20f);
         }
-
-        // Update the auto range from this frame before it gets drawn
-        gui::autoRange.process(fftBuf, N);
     }
 
     // Release buffer (draws the frame)

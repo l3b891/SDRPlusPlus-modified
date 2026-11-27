@@ -4,16 +4,18 @@
 #include <gui/widgets/waterfall.h>
 #include <utils/event.h>
 
-// Built-in auto range. Every FFT frame produced by the IQ frontend is passed through
-// process(), which updates the smoothed (EMA) noise floor (median) and peak of the frame
-// and sets the spectrum/waterfall min/max levels from them *before* the frame is drawn.
-// Only the part of the spectrum currently in view (after zooming/panning) is used.
+// Built-in auto range. Every FFT frame, after the waterfall has reduced it to display resolution
+// (one value per plot pixel, zoom/pan applied), is passed through process(), which updates the smoothed
+// (EMA) noise floor (median) and peak of the frame and sets the spectrum/waterfall min/max levels from them.
+// It therefore measures exactly the values that are drawn, and its cost depends on the plot width rather
+// than the FFT size.
 class AutoRange {
 public:
     void init();
 
-    // Called from the DSP thread for each FFT frame, between acquiring and releasing the FFT buffer
-    void process(float* fft, int size);
+    // Called from the DSP thread for each FFT frame (via WaterFall::onFFTPushed) with the display-resolution data.
+    // rawFFTSize is the size of the FFT the data was reduced from (a change shifts the absolute noise floor).
+    void process(const float* data, int width, int rawFFTSize);
 
     void setEnabled(bool enabled);
     bool isEnabled() const { return enabled; }
@@ -51,6 +53,7 @@ public:
 
 private:
     static void fftRedraw(ImGui::WaterFall::FFTRedrawArgs args, void* ctx);
+    static void fftPushed(ImGui::WaterFall::FFTPushedArgs args, void* ctx);
     void drawLevelLines(const ImGui::WaterFall::FFTRedrawArgs& args);
 
     std::atomic<bool> enabled{ false };
@@ -70,4 +73,5 @@ private:
     std::vector<float> scratch;
     int lastSize = 0;
     EventHandler<ImGui::WaterFall::FFTRedrawArgs> redrawHandler;
+    EventHandler<ImGui::WaterFall::FFTPushedArgs> pushedHandler;
 };

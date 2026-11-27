@@ -19,6 +19,9 @@ void AutoRange::init() {
     redrawHandler.ctx = this;
     redrawHandler.handler = fftRedraw;
     gui::waterfall.onFFTRedraw.bindHandler(&redrawHandler);
+    pushedHandler.ctx = this;
+    pushedHandler.handler = fftPushed;
+    gui::waterfall.onFFTPushed.bindHandler(&pushedHandler);
 }
 
 void AutoRange::setEnabled(bool en) {
@@ -74,42 +77,24 @@ void AutoRange::snapToCurrent() {
     snapRequested = true;
 }
 
-void AutoRange::process(float* fft, int size) {
+void AutoRange::process(const float* data, int width, int rawFFTSize) {
     const bool doSnap = snapRequested.load();
     // Stats are tracked when auto range is on, lines are shown, or a one-shot snap was requested
-    if ((!enabled && !drawLines && !doSnap) || !fft || size <= 0) { return; }
+    if ((!enabled && !drawLines && !doSnap) || !data || width <= 0) { return; }
 
     // FFT size change (bin width) shifts the absolute noise floor; snap EMA instead of lagging
-    if (size != lastSize) {
-        lastSize = size;
+    if (rawFFTSize != lastSize) {
+        lastSize = rawFFTSize;
         resetRequested = true;
     }
 
-    // Only use the part of the spectrum that is currently shown (same mapping the waterfall uses for zooming)
-    int start = 0;
-    int count = size;
-    double wholeBw = gui::waterfall.getBandwidth();
-    double viewBw = gui::waterfall.getViewBandwidth();
-    if (wholeBw > 0.0 && viewBw > 0.0) {
-        double offsetRatio = gui::waterfall.getViewOffset() / (wholeBw / 2.0);
-        int visible = (int)((viewBw / wholeBw) * size);
-        int visStart = (int)((size / 2.0) * (offsetRatio + 1.0)) - (visible / 2);
-        int visEnd = visStart + visible;
-        visStart = std::clamp<int>(visStart, 0, size);
-        visEnd = std::clamp<int>(visEnd, 0, size);
-        if (visEnd - visStart >= 1) {
-            start = visStart;
-            count = visEnd - visStart;
-        }
-    }
-    const float* vis = &fft[start];
-
-    // Peak + median over every visible bin (no subsampling)
+    // 'data' is what the plot draws: already limited to the visible span and reduced to one value per pixel.
+    // Peak + median over all of it.
     scratch.clear();
-    scratch.reserve(count);
+    scratch.reserve(width);
     float peak = -INFINITY;
-    for (int i = 0; i < count; i++) {
-        float v = vis[i];
+    for (int i = 0; i < width; i++) {
+        float v = data[i];
         if (!std::isfinite(v)) { continue; }
         if (v > peak) { peak = v; }
         scratch.push_back(v);
@@ -155,6 +140,10 @@ void AutoRange::process(float* fft, int size) {
             snapRequested = false;
         }
     }
+}
+
+void AutoRange::fftPushed(ImGui::WaterFall::FFTPushedArgs args, void* ctx) {
+    ((AutoRange*)ctx)->process(args.data, args.width, args.rawFFTSize);
 }
 
 void AutoRange::fftRedraw(ImGui::WaterFall::FFTRedrawArgs args, void* ctx) {

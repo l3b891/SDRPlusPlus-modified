@@ -893,8 +893,15 @@ namespace ImGui {
         int drawDataSize = (viewBandwidth / wholeBandwidth) * rawFFTSize;
         int drawDataStart = (((double)rawFFTSize / 2.0) * (offsetRatio + 1)) - (drawDataSize / 2);
 
+        FFTPushedArgs pushedArgs;
+        pushedArgs.data = latestFFT;
+        pushedArgs.width = dataWidth;
+        pushedArgs.rawFFTSize = rawFFTSize;
+
         if (waterfallVisible) {
             doZoom(drawDataStart, drawDataSize, rawFFTSize, dataWidth, &rawFFTs[currentFFTLine * rawFFTSize], latestFFT);
+            // Listeners (auto range) may change the levels here, so this row is coloured with the new ones
+            onFFTPushed.emit(pushedArgs);
             memmove(&waterfallFb[dataWidth], waterfallFb, dataWidth * (waterfallHeight - 1) * sizeof(uint32_t));
             float pixel;
             float dataRange = waterfallMax - waterfallMin;
@@ -908,6 +915,7 @@ namespace ImGui {
         else {
             doZoom(drawDataStart, drawDataSize, rawFFTSize, dataWidth, rawFFTs, latestFFT);
             fftLines = 1;
+            onFFTPushed.emit(pushedArgs);
         }
 
         // Apply smoothing if enabled

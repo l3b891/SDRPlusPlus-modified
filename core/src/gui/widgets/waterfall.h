@@ -181,6 +181,17 @@ namespace ImGui {
 
         Event<FFTRedrawArgs> onFFTRedraw;
 
+        // Emitted from pushFFT() (DSP thread) once a raw FFT frame has been reduced to display resolution
+        // (one value per plot pixel, zoom/pan applied, same max-pooling as the plot and waterfall use),
+        // before the frame is coloured into the waterfall. 'data' is only valid during the call.
+        struct FFTPushedArgs {
+            float* data;
+            int width;
+            int rawFFTSize;
+        };
+
+        Event<FFTPushedArgs> onFFTPushed;
+
         struct InputHandlerArgs {
             ImVec2 fftRectMin;
             ImVec2 fftRectMax;
