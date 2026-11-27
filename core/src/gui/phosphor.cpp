@@ -81,10 +81,13 @@ void Phosphor::clear() {
 
 void Phosphor::applyWaterfallFlags() {
     // The persistence display replaces the grid and the filled trace. The live line is optional.
-    const bool on = enabled;
+    // Both persistence views share these flags, so take the other one into account
+    const bool on = gui::fosphor.isEnabled() || gui::phosphor.isEnabled();
+    const bool trace = (gui::fosphor.isEnabled() && gui::fosphor.getShowTrace()) ||
+                       (gui::phosphor.isEnabled() && gui::phosphor.getShowTrace());
     gui::waterfall.fftGridVisible = !on;
     gui::waterfall.fftTraceFillVisible = !on;
-    gui::waterfall.fftTraceVisible = !on || showTrace;
+    gui::waterfall.fftTraceVisible = !on || trace;
 }
 
 void Phosphor::fftPushed(ImGui::WaterFall::FFTPushedArgs args, void* ctx) {

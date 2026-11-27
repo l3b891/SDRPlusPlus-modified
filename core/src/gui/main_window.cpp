@@ -17,6 +17,7 @@
 #include <gui/menus/display.h>
 #include <gui/menus/auto_range.h>
 #include <gui/menus/fosphor.h>
+#include <gui/menus/phosphor.h>
 #include <gui/menus/bandplan.h>
 #include <gui/menus/sink.h>
 #include <gui/menus/vfo_color.h>
@@ -78,6 +79,7 @@ void MainWindow::init() {
     gui::menu.registerEntry("Display", displaymenu::draw, NULL);
     gui::menu.registerEntry("Auto Range", autorangemenu::draw, NULL);
     gui::menu.registerEntry("Fosphor View", fosphormenu::draw, NULL);
+    gui::menu.registerEntry("Phosphor View", phosphormenu::draw, NULL);
     gui::menu.registerEntry("Theme", thememenu::draw, NULL);
     gui::menu.registerEntry("VFO Color", vfo_color_menu::draw, NULL);
     gui::menu.registerEntry("Module Manager", module_manager_menu::draw, NULL);
@@ -175,6 +177,7 @@ void MainWindow::init() {
     displaymenu::init();
     autorangemenu::init();
     fosphormenu::init();
+    phosphormenu::init();
     vfo_color_menu::init();
     module_manager_menu::init();
 
