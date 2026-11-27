@@ -32,6 +32,8 @@ void AutoRange::setEnabled(bool en) {
 
 void AutoRange::setDrawLines(bool draw) {
     drawLines = draw;
+    resetRequested = true;
+    if (!draw && !enabled) { haveStats = false; }
     core::configManager.acquire();
     core::configManager.conf["autoRangeLines"] = draw;
     core::configManager.release(true);
@@ -69,7 +71,8 @@ void AutoRange::resetSettings() {
 }
 
 void AutoRange::process(float* fft, int size) {
-    if (!enabled || !fft || size <= 0) { return; }
+    // Stats are tracked when auto range is on, or when only the lines are shown
+    if ((!enabled && !drawLines) || !fft || size <= 0) { return; }
 
     // Peak over every bin, median over a decimated copy (cheap even for huge FFTs)
     const int stride = std::max<int>(1, size / 32768);
@@ -99,6 +102,9 @@ void AutoRange::process(float* fft, int size) {
         emaPeak = emaPeak + a * (peak - emaPeak);
     }
 
+    // Without auto range the stats are only used for the lines, the levels stay untouched
+    if (!enabled) { return; }
+
     // Scale: floor - padding .. peak + padding, at least 10 dB apart, inside the slider limits
     float lo = std::clamp<float>(emaFloor - minPadding, -160.0f, -10.0f);
     float hi = std::clamp<float>(emaPeak + maxPadding, lo + 10.0f, 0.0f);
@@ -118,7 +124,7 @@ void AutoRange::fftRedraw(ImGui::WaterFall::FFTRedrawArgs args, void* ctx) {
 }
 
 void AutoRange::drawLevelLines(const ImGui::WaterFall::FFTRedrawArgs& args) {
-    if (!enabled || !drawLines || !haveStats) { return; }
+    if (!drawLines || !haveStats) { return; }
 
     float fMin = gui::waterfall.getFFTMin();
     float fMax = gui::waterfall.getFFTMax();
