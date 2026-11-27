@@ -47,6 +47,7 @@ private:
     bool startedWithMenuClosed = false;
     float fftMin = -70.0;
     float fftMax = 0.0;
+    bool autoRangeWasActive = false;
     float bw = 8000000;
     bool playing = false;
     bool showCredits = false;

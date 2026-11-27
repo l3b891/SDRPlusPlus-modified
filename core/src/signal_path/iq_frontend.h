@@ -14,13 +14,7 @@ class IQFrontEnd {
 public:
     ~IQFrontEnd();
 
-    enum FFTWindow {
-        RECTANGULAR,
-        BLACKMAN,
-        NUTTALL
-    };
-
-    void init(dsp::stream<dsp::complex_t>* in, double sampleRate, bool buffering, int decimRatio, bool dcBlocking, int fftSize, double fftRate, FFTWindow fftWindow, float* (*acquireFFTBuffer)(void* ctx), void (*releaseFFTBuffer)(void* ctx), void* fftCtx);
+    void init(dsp::stream<dsp::complex_t>* in, double sampleRate, bool buffering, int decimRatio, bool dcBlocking, int fftSize, double fftRate, float* (*acquireFFTBuffer)(void* ctx), void (*releaseFFTBuffer)(void* ctx), void* fftCtx);
 
     void setInput(dsp::stream<dsp::complex_t>* in);
     void setSampleRate(double sampleRate);
@@ -39,7 +33,6 @@ public:
 
     void setFFTSize(int size);
     void setFFTRate(double rate);
-    void setFFTWindow(FFTWindow fftWindow);
 
     void flushInputBuffer();
 
@@ -56,11 +49,15 @@ protected:
         return 50.0 / sampleRate;
     }
 
-    static inline void genReshapeParams(double sampleRate, int size, double rate, int& skip, int& nzSampCount) {
-        int fftInterval = round(sampleRate / rate);
-        nzSampCount = std::min<int>(fftInterval, size);
-        skip = fftInterval - nzSampCount;
-    }
+    // Allocates/frees everything that depends on the FFT size, rate or samplerate
+    void allocFFTBuffers();
+    void freeFFTBuffers();
+
+    // Runs one windowed FFT on the (full) frame buffer and accumulates its power
+    void processFrame();
+
+    // Averages the accumulated power spectra and pushes the result to the display
+    void emitFrame();
 
     // Input buffer
     dsp::buffer::SampleFrameBuffer<dsp::complex_t> inBuf;
@@ -76,7 +73,6 @@ protected:
 
     // FFT
     dsp::stream<dsp::complex_t> fftIn;
-    dsp::buffer::Reshaper<dsp::complex_t> reshape;
     dsp::sink::Handler<dsp::complex_t> fftSink;
 
     // VFOs
@@ -88,17 +84,25 @@ protected:
     double _decimRatio;
     int _fftSize;
     double _fftRate;
-    FFTWindow _fftWindow;
     float* (*_acquireFFTBuffer)(void* ctx);
     void (*_releaseFFTBuffer)(void* ctx);
     void* _fftCtx;
 
     // Processing data
-    int _nzFFTSize;
-    float* fftWindowBuf;
-    fftwf_complex *fftInBuf, *fftOutBuf;
-    fftwf_plan fftwPlan;
-    float* fftDbOut;
+    // The FFT always uses a Hann window with 50% overlap between consecutive frames.
+    // Every FFT is accumulated (linear power) and the accumulated frames are averaged
+    // and sent to the display at the requested FFT rate.
+    float* fftWindowBuf = NULL;       // Hann window, premultiplied by (-1)^n to center DC
+    float fftWindowSum = 1.0f;        // Sum of the Hann window (coherent gain), used for normalization
+    dsp::complex_t* frameBuf = NULL;  // Input samples of the FFT being collected
+    int frameFill = 0;
+    fftwf_complex *fftInBuf = NULL, *fftOutBuf = NULL;
+    fftwf_plan fftwPlan = NULL;
+    float* powerBuf = NULL;           // |X|^2 of the latest FFT
+    float* accumBuf = NULL;           // Sum of |X|^2 since the last frame was sent
+    int accumCount = 0;
+    double emitInterval = 1.0;        // Samples between two displayed frames
+    double sinceEmit = 0.0;           // Samples since the last displayed frame
 
     double effectiveSr;
 

@@ -17,7 +17,6 @@ namespace displaymenu {
     std::vector<std::string> colorMapNames;
     std::string colorMapNamesTxt = "";
     std::string colorMapAuthor = "";
-    int selectedWindow = 0;
     int fftRate = 20;
     int fftSizeId = 0;
     int uiScaleId = 0;
@@ -31,12 +30,6 @@ namespace displaymenu {
 
     OptionList<int, int> fftSizes;
     OptionList<float, float> uiScales;
-
-    const IQFrontEnd::FFTWindow fftWindowList[] = {
-        IQFrontEnd::FFTWindow::RECTANGULAR,
-        IQFrontEnd::FFTWindow::BLACKMAN,
-        IQFrontEnd::FFTWindow::NUTTALL
-    };
 
     void updateFFTSpeeds() {
         gui::waterfall.setFFTHoldSpeed((float)fftHoldSpeed / ((float)fftRate * 10.0f));
@@ -87,9 +80,6 @@ namespace displaymenu {
 
         fftRate = core::configManager.conf["fftRate"];
         sigpath::iqFrontEnd.setFFTRate(fftRate);
-
-        selectedWindow = std::clamp<int>((int)core::configManager.conf["fftWindow"], 0, (sizeof(fftWindowList) / sizeof(IQFrontEnd::FFTWindow)) - 1);
-        sigpath::iqFrontEnd.setFFTWindow(fftWindowList[selectedWindow]);
 
         gui::menu.locked = core::configManager.conf["lockMenuOrder"];
 
@@ -218,15 +208,6 @@ namespace displaymenu {
             sigpath::iqFrontEnd.setFFTSize(fftSizes.value(fftSizeId));
             core::configManager.acquire();
             core::configManager.conf["fftSize"] = fftSizes.key(fftSizeId);
-            core::configManager.release(true);
-        }
-
-        ImGui::LeftLabel("FFT Window");
-        ImGui::SetNextItemWidth(menuWidth - ImGui::GetCursorPosX());
-        if (ImGui::Combo("##sdrpp_fft_window", &selectedWindow, "Rectangular\0Blackman\0Nuttall\0")) {
-            sigpath::iqFrontEnd.setFFTWindow(fftWindowList[selectedWindow]);
-            core::configManager.acquire();
-            core::configManager.conf["fftWindow"] = selectedWindow;
             core::configManager.release(true);
         }
 

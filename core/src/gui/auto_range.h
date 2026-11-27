@@ -1,0 +1,66 @@
+#pragma once
+#include <atomic>
+#include <vector>
+#include <gui/widgets/waterfall.h>
+#include <utils/event.h>
+
+// Built-in auto range. Every FFT frame produced by the IQ frontend is passed through
+// process(), which updates the smoothed (EMA) noise floor (median) and peak of the frame
+// and sets the spectrum/waterfall min/max levels from them *before* the frame is drawn.
+class AutoRange {
+public:
+    void init();
+
+    // Called from the DSP thread for each FFT frame, between acquiring and releasing the FFT buffer
+    void process(float* fft, int size);
+
+    void setEnabled(bool enabled);
+    bool isEnabled() const { return enabled; }
+
+    void setDrawLines(bool draw);
+    bool getDrawLines() const { return drawLines; }
+
+    void setEmaRate(float rate);
+    float getEmaRate() const { return emaRate; }
+
+    // dB margin kept below the noise floor / above the peak
+    void setMinPadding(float db);
+    void setMaxPadding(float db);
+    float getMinPadding() const { return minPadding; }
+    float getMaxPadding() const { return maxPadding; }
+    void resetPadding();
+    // Resets padding and EMA rate
+    void resetSettings();
+
+    // Latest computed values (valid when hasStats() is true)
+    bool hasStats() const { return haveStats; }
+    float getNoiseFloor() const { return emaFloor; }
+    float getPeak() const { return emaPeak; }
+    float getMin() const { return rangeMin; }
+    float getMax() const { return rangeMax; }
+
+    // Default dB margins around the noise floor / peak
+    static constexpr float DEFAULT_MIN_PADDING = 6.0f;
+    static constexpr float DEFAULT_MAX_PADDING = 32.0f;
+    static constexpr float DEFAULT_EMA_RATE = 0.05f;
+
+private:
+    static void fftRedraw(ImGui::WaterFall::FFTRedrawArgs args, void* ctx);
+    void drawLevelLines(const ImGui::WaterFall::FFTRedrawArgs& args);
+
+    std::atomic<bool> enabled{ false };
+    std::atomic<bool> drawLines{ false };
+    std::atomic<float> emaRate{ DEFAULT_EMA_RATE };
+    std::atomic<float> minPadding{ DEFAULT_MIN_PADDING };
+    std::atomic<float> maxPadding{ DEFAULT_MAX_PADDING };
+    std::atomic<bool> resetRequested{ true };
+
+    std::atomic<bool> haveStats{ false };
+    std::atomic<float> emaFloor{ 0.0f };
+    std::atomic<float> emaPeak{ 0.0f };
+    std::atomic<float> rangeMin{ -120.0f };
+    std::atomic<float> rangeMax{ 0.0f };
+
+    std::vector<float> scratch;
+    EventHandler<ImGui::WaterFall::FFTRedrawArgs> redrawHandler;
+};

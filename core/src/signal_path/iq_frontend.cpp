@@ -1,6 +1,7 @@
 #include "iq_frontend.h"
-#include "../dsp/window/blackman.h"
-#include "../dsp/window/nuttall.h"
+#include "../dsp/window/hann.h"
+#include <cstring>
+#include <cmath>
 #include <utils/flog.h>
 #include <gui/gui.h>
 #include <core.h>
@@ -8,18 +9,14 @@
 IQFrontEnd::~IQFrontEnd() {
     if (!_init) { return; }
     stop();
-    dsp::buffer::free(fftWindowBuf);
-    fftwf_destroy_plan(fftwPlan);
-    fftwf_free(fftInBuf);
-    fftwf_free(fftOutBuf);
+    freeFFTBuffers();
 }
 
-void IQFrontEnd::init(dsp::stream<dsp::complex_t>* in, double sampleRate, bool buffering, int decimRatio, bool dcBlocking, int fftSize, double fftRate, FFTWindow fftWindow, float* (*acquireFFTBuffer)(void* ctx), void (*releaseFFTBuffer)(void* ctx), void* fftCtx) {
+void IQFrontEnd::init(dsp::stream<dsp::complex_t>* in, double sampleRate, bool buffering, int decimRatio, bool dcBlocking, int fftSize, double fftRate, float* (*acquireFFTBuffer)(void* ctx), void (*releaseFFTBuffer)(void* ctx), void* fftCtx) {
     _sampleRate = sampleRate;
     _decimRatio = decimRatio;
     _fftSize = fftSize;
     _fftRate = fftRate;
-    _fftWindow = fftWindow;
     _acquireFFTBuffer = acquireFFTBuffer;
     _releaseFFTBuffer = releaseFFTBuffer;
     _fftCtx = fftCtx;
@@ -40,29 +37,8 @@ void IQFrontEnd::init(dsp::stream<dsp::complex_t>* in, double sampleRate, bool b
 
     split.init(preproc.out);
 
-    // TODO: Do something to avoid basically repeating this code twice
-    int skip;
-    genReshapeParams(effectiveSr, _fftSize, _fftRate, skip, _nzFFTSize);
-    reshape.init(&fftIn, fftSize, skip);
-    fftSink.init(&reshape.out, handler, this);
-
-    fftWindowBuf = dsp::buffer::alloc<float>(_nzFFTSize);
-    if (_fftWindow == FFTWindow::RECTANGULAR) {
-        for (int i = 0; i < _nzFFTSize; i++) { fftWindowBuf[i] = 0; }
-    }
-    else if (_fftWindow == FFTWindow::BLACKMAN) {
-        for (int i = 0; i < _nzFFTSize; i++) { fftWindowBuf[i] = dsp::window::blackman(i, _nzFFTSize); }
-    }
-    else if (_fftWindow == FFTWindow::NUTTALL) {
-        for (int i = 0; i < _nzFFTSize; i++) { fftWindowBuf[i] = dsp::window::nuttall(i, _nzFFTSize); }
-    }
-
-    fftInBuf = (fftwf_complex*)fftwf_malloc(_fftSize * sizeof(fftwf_complex));
-    fftOutBuf = (fftwf_complex*)fftwf_malloc(_fftSize * sizeof(fftwf_complex));
-    fftwPlan = fftwf_plan_dft_1d(_fftSize, fftInBuf, fftOutBuf, FFTW_FORWARD, FFTW_ESTIMATE);
-
-    // Clear the rest of the FFT input buffer
-    dsp::buffer::clear(fftInBuf, _fftSize - _nzFFTSize, _nzFFTSize);
+    fftSink.init(&fftIn, handler, this);
+    allocFFTBuffers();
 
     split.bindStream(&fftIn);
 
@@ -192,11 +168,6 @@ void IQFrontEnd::setFFTRate(double rate) {
     updateFFTPath();
 }
 
-void IQFrontEnd::setFFTWindow(FFTWindow fftWindow) {
-    _fftWindow = fftWindow;
-    updateFFTPath();
-}
-
 void IQFrontEnd::flushInputBuffer() {
     inBuf.flush();
 }
@@ -217,7 +188,6 @@ void IQFrontEnd::start() {
     }
 
     // Start FFT chain
-    reshape.start();
     fftSink.start();
 }
 
@@ -237,7 +207,6 @@ void IQFrontEnd::stop() {
     }
 
     // Stop FFT chain
-    reshape.stop();
     fftSink.stop();
 }
 
@@ -245,65 +214,129 @@ double IQFrontEnd::getEffectiveSamplerate() {
     return effectiveSr;
 }
 
+void IQFrontEnd::allocFFTBuffers() {
+    const int N = _fftSize;
+    const int hop = N / 2;
+
+    // Samples between two displayed frames
+    emitInterval = std::max<double>(1.0, effectiveSr / _fftRate);
+    sinceEmit = 0.0;
+
+    // Hann window (periodic form, so 50% overlapped frames sum to a constant).
+    // Multiplying by (-1)^n shifts the spectrum by N/2 so DC ends up in the center.
+    fftWindowBuf = dsp::buffer::alloc<float>(N);
+    double sum = 0.0;
+    for (int i = 0; i < N; i++) {
+        double w = dsp::window::hann(i, N);
+        sum += w;
+        fftWindowBuf[i] = (float)w * ((i % 2) ? -1.0f : 1.0f);
+    }
+    fftWindowSum = (float)sum;
+
+    frameBuf = dsp::buffer::alloc<dsp::complex_t>(N);
+    dsp::buffer::clear(frameBuf, N);
+    frameFill = 0;
+
+    fftInBuf = (fftwf_complex*)fftwf_malloc(N * sizeof(fftwf_complex));
+    fftOutBuf = (fftwf_complex*)fftwf_malloc(N * sizeof(fftwf_complex));
+    fftwPlan = fftwf_plan_dft_1d(N, fftInBuf, fftOutBuf, FFTW_FORWARD, FFTW_ESTIMATE);
+
+    powerBuf = dsp::buffer::alloc<float>(N);
+    accumBuf = dsp::buffer::alloc<float>(N);
+    dsp::buffer::clear(accumBuf, N);
+    accumCount = 0;
+    (void)hop;
+}
+
+void IQFrontEnd::freeFFTBuffers() {
+    if (fftWindowBuf) { dsp::buffer::free(fftWindowBuf); fftWindowBuf = NULL; }
+    if (frameBuf) { dsp::buffer::free(frameBuf); frameBuf = NULL; }
+    if (powerBuf) { dsp::buffer::free(powerBuf); powerBuf = NULL; }
+    if (accumBuf) { dsp::buffer::free(accumBuf); accumBuf = NULL; }
+    if (fftwPlan) { fftwf_destroy_plan(fftwPlan); fftwPlan = NULL; }
+    if (fftInBuf) { fftwf_free(fftInBuf); fftInBuf = NULL; }
+    if (fftOutBuf) { fftwf_free(fftOutBuf); fftOutBuf = NULL; }
+}
+
 void IQFrontEnd::handler(dsp::complex_t* data, int count, void* ctx) {
     IQFrontEnd* _this = (IQFrontEnd*)ctx;
 
-    // Apply window
-    volk_32fc_32f_multiply_32fc((lv_32fc_t*)_this->fftInBuf, (lv_32fc_t*)data, _this->fftWindowBuf, _this->_nzFFTSize);
+    // Collect samples into frames of _fftSize. After each FFT the second half of the
+    // frame is moved to the front, which gives exactly 50% overlap and drops no samples.
+    int pos = 0;
+    while (pos < count) {
+        int n = std::min<int>(count - pos, _this->_fftSize - _this->frameFill);
+        memcpy(&_this->frameBuf[_this->frameFill], &data[pos], n * sizeof(dsp::complex_t));
+        _this->frameFill += n;
+        pos += n;
 
-    // Execute FFT
-    fftwf_execute(_this->fftwPlan);
+        if (_this->frameFill == _this->_fftSize) {
+            _this->processFrame();
+        }
+    }
+}
+
+void IQFrontEnd::processFrame() {
+    const int N = _fftSize;
+    const int hop = N / 2;
+
+    // Window + FFT
+    volk_32fc_32f_multiply_32fc((lv_32fc_t*)fftInBuf, (lv_32fc_t*)frameBuf, fftWindowBuf, N);
+    fftwf_execute(fftwPlan);
+
+    // Accumulate linear power
+    volk_32fc_magnitude_squared_32f(powerBuf, (lv_32fc_t*)fftOutBuf, N);
+    volk_32f_x2_add_32f(accumBuf, accumBuf, powerBuf, N);
+    accumCount++;
+
+    // Keep the second half for the next (50% overlapped) frame
+    memmove(frameBuf, &frameBuf[hop], (N - hop) * sizeof(dsp::complex_t));
+    frameFill = N - hop;
+
+    // Send a frame to the display once enough time has passed. If the FFT is so large
+    // that a new FFT only completes after the interval, every FFT is sent as it is.
+    sinceEmit += hop;
+    if (sinceEmit >= emitInterval) {
+        sinceEmit = fmod(sinceEmit, emitInterval);
+        emitFrame();
+    }
+}
+
+void IQFrontEnd::emitFrame() {
+    const int N = _fftSize;
 
     // Aquire buffer
-    float* fftBuf = _this->_acquireFFTBuffer(_this->_fftCtx);
+    float* fftBuf = _acquireFFTBuffer(_fftCtx);
 
-    // Convert the complex output of the FFT to dB amplitude
     if (fftBuf) {
-        volk_32fc_s32f_power_spectrum_32f(fftBuf, (lv_32fc_t*)_this->fftOutBuf, _this->_fftSize, _this->_fftSize);
+        // Average, normalize by the window's coherent gain (a full scale tone reads 0 dB) and convert to dB
+        const float scale = 1.0f / ((float)accumCount * fftWindowSum * fftWindowSum);
+        for (int i = 0; i < N; i++) {
+            fftBuf[i] = 10.0f * log10f((accumBuf[i] * scale) + 1e-20f);
+        }
+
+        // Update the auto range from this frame before it gets drawn
+        gui::autoRange.process(fftBuf, N);
     }
 
-    // Release buffer
-    _this->_releaseFFTBuffer(_this->_fftCtx);
+    // Release buffer (draws the frame)
+    _releaseFFTBuffer(_fftCtx);
+
+    dsp::buffer::clear(accumBuf, N);
+    accumCount = 0;
 }
 
 void IQFrontEnd::updateFFTPath(bool updateWaterfall) {
     // Temp stop branch
-    reshape.tempStop();
     fftSink.tempStop();
 
-    // Update reshaper settings
-    int skip;
-    genReshapeParams(effectiveSr, _fftSize, _fftRate, skip, _nzFFTSize);
-    reshape.setKeep(_nzFFTSize);
-    reshape.setSkip(skip);
-
-    // Update window
-    dsp::buffer::free(fftWindowBuf);
-    fftWindowBuf = dsp::buffer::alloc<float>(_nzFFTSize);
-    if (_fftWindow == FFTWindow::RECTANGULAR) {
-        for (int i = 0; i < _nzFFTSize; i++) { fftWindowBuf[i] = 1.0f * ((i % 2) ? -1.0f : 1.0f); }
-    }
-    else if (_fftWindow == FFTWindow::BLACKMAN) {
-        for (int i = 0; i < _nzFFTSize; i++) { fftWindowBuf[i] = dsp::window::blackman(i, _nzFFTSize) * ((i % 2) ? -1.0f : 1.0f); }
-    }
-    else if (_fftWindow == FFTWindow::NUTTALL) {
-        for (int i = 0; i < _nzFFTSize; i++) { fftWindowBuf[i] = dsp::window::nuttall(i, _nzFFTSize) * ((i % 2) ? -1.0f : 1.0f); }
-    }
-
-    // Update FFT plan
-    fftwf_free(fftInBuf);
-    fftwf_free(fftOutBuf);
-    fftInBuf = (fftwf_complex*)fftwf_malloc(_fftSize * sizeof(fftwf_complex));
-    fftOutBuf = (fftwf_complex*)fftwf_malloc(_fftSize * sizeof(fftwf_complex));
-    fftwPlan = fftwf_plan_dft_1d(_fftSize, fftInBuf, fftOutBuf, FFTW_FORWARD, FFTW_ESTIMATE);
-
-    // Clear the rest of the FFT input buffer
-    dsp::buffer::clear(fftInBuf, _fftSize - _nzFFTSize, _nzFFTSize);
+    // Rebuild everything that depends on the size, rate and samplerate
+    freeFFTBuffers();
+    allocFFTBuffers();
 
     // Update waterfall (TODO: This is annoying, it makes this module non testable and will constantly clear the waterfall for any reason)
     if (updateWaterfall) { gui::waterfall.setRawFFTSize(_fftSize); }
 
     // Restart branch
-    reshape.tempStart();
     fftSink.tempStart();
 }

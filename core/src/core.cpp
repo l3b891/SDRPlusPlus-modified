@@ -112,6 +112,11 @@ int sdrpp_main(int argc, char* argv[]) {
     defConfig["bandColors"]["military"] = "#FFFF00FF";
     defConfig["bandPlan"] = "General";
     defConfig["bandPlanEnabled"] = true;
+    defConfig["autoRange"] = false;
+    defConfig["autoRangeEMA"] = 0.05;
+    defConfig["autoRangeLines"] = false;
+    defConfig["autoRangeMinPadding"] = 6.0;
+    defConfig["autoRangeMaxPadding"] = 32.0;
     defConfig["bandPlanPos"] = 0;
     defConfig["centerTuning"] = false;
     defConfig["colorMap"] = "Classic";
@@ -125,7 +130,6 @@ int sdrpp_main(int argc, char* argv[]) {
     defConfig["fftHeight"] = 300;
     defConfig["fftRate"] = 20;
     defConfig["fftSize"] = 65536;
-    defConfig["fftWindow"] = 2;
     defConfig["frequency"] = 100000000.0;
     defConfig["fullWaterfallUpdate"] = false;
     defConfig["max"] = 0.0;
@@ -158,6 +162,9 @@ int sdrpp_main(int argc, char* argv[]) {
 
     defConfig["menuElements"][7]["name"] = "Display";
     defConfig["menuElements"][7]["open"] = true;
+
+    defConfig["menuElements"][8]["name"] = "Auto Range";
+    defConfig["menuElements"][8]["open"] = true;
 
     defConfig["menuWidth"] = 300;
     defConfig["min"] = -120.0;
