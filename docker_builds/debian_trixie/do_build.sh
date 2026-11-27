@@ -76,7 +76,3 @@ make VERBOSE=1 -j1
 
 cd ..
 sh make_debian_package.sh ./build 'libfftw3-dev, libglfw3-dev, libvolk-dev, librtaudio-dev, libzstd-dev'
-
-cd /root/SDRPlusPlus/build
-
-make sdrpp VERBOSE=1 -j1
