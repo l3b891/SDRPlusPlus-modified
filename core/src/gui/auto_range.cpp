@@ -70,9 +70,20 @@ void AutoRange::resetSettings() {
     setEmaRate(DEFAULT_EMA_RATE);
 }
 
+void AutoRange::snapToCurrent() {
+    snapRequested = true;
+}
+
 void AutoRange::process(float* fft, int size) {
-    // Stats are tracked when auto range is on, or when only the lines are shown
-    if ((!enabled && !drawLines) || !fft || size <= 0) { return; }
+    const bool doSnap = snapRequested.load();
+    // Stats are tracked when auto range is on, lines are shown, or a one-shot snap was requested
+    if ((!enabled && !drawLines && !doSnap) || !fft || size <= 0) { return; }
+
+    // FFT size change (bin width) shifts the absolute noise floor; snap EMA instead of lagging
+    if (size != lastSize) {
+        lastSize = size;
+        resetRequested = true;
+    }
 
     // Only use the part of the spectrum that is currently shown (same mapping the waterfall uses for zooming)
     int start = 0;
@@ -93,15 +104,15 @@ void AutoRange::process(float* fft, int size) {
     }
     const float* vis = &fft[start];
 
-    // Peak over every visible bin, median over a decimated copy (cheap even for huge FFTs)
-    const int stride = std::max<int>(1, count / 32768);
+    // Peak + median over every visible bin (no subsampling)
     scratch.clear();
+    scratch.reserve(count);
     float peak = -INFINITY;
     for (int i = 0; i < count; i++) {
         float v = vis[i];
         if (!std::isfinite(v)) { continue; }
         if (v > peak) { peak = v; }
-        if ((i % stride) == 0) { scratch.push_back(v); }
+        scratch.push_back(v);
     }
     if (scratch.empty()) { return; }
 
@@ -109,8 +120,8 @@ void AutoRange::process(float* fft, int size) {
     std::nth_element(scratch.begin(), scratch.begin() + mid, scratch.end());
     float median = scratch[mid];
 
-    // Update the EMAs
-    if (resetRequested.exchange(false) || !haveStats) {
+    // Update the EMAs (forced on reset, size change, or explicit snap)
+    if (resetRequested.exchange(false) || doSnap || !haveStats) {
         emaFloor = median;
         emaPeak = peak;
         haveStats = true;
@@ -121,9 +132,6 @@ void AutoRange::process(float* fft, int size) {
         emaPeak = emaPeak + a * (peak - emaPeak);
     }
 
-    // Without auto range the stats are only used for the lines, the levels stay untouched
-    if (!enabled) { return; }
-
     // Scale: floor - padding .. peak + padding, at least 10 dB apart, inside the slider limits
     float lo = std::clamp<float>(emaFloor - minPadding, -160.0f, -10.0f);
     float hi = std::clamp<float>(emaPeak + maxPadding, lo + 10.0f, 0.0f);
@@ -131,11 +139,22 @@ void AutoRange::process(float* fft, int size) {
     rangeMin = lo;
     rangeMax = hi;
 
-    // Apply before the frame is drawn (the waterfall line is colored when the buffer is released)
-    gui::waterfall.setFFTMin(lo);
-    gui::waterfall.setFFTMax(hi);
-    gui::waterfall.setWaterfallMin(lo);
-    gui::waterfall.setWaterfallMax(hi);
+    // Apply continuously when auto-range is on, or once when the user asked for a snap
+    if (enabled || doSnap) {
+        gui::waterfall.setFFTMin(lo);
+        gui::waterfall.setFFTMax(hi);
+        gui::waterfall.setWaterfallMin(lo);
+        gui::waterfall.setWaterfallMax(hi);
+
+        // Persist the levels so they remain after auto-range is turned off / after a snap
+        if (doSnap) {
+            core::configManager.acquire();
+            core::configManager.conf["min"] = lo;
+            core::configManager.conf["max"] = hi;
+            core::configManager.release(true);
+            snapRequested = false;
+        }
+    }
 }
 
 void AutoRange::fftRedraw(ImGui::WaterFall::FFTRedrawArgs args, void* ctx) {

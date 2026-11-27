@@ -33,6 +33,10 @@ public:
     // Resets padding and EMA rate
     void resetSettings();
 
+    // One-shot: on the next FFT frame, recompute median/peak and apply the range immediately
+    // (works whether auto-range is enabled or not).
+    void snapToCurrent();
+
     // Latest computed values (valid when hasStats() is true)
     bool hasStats() const { return haveStats; }
     float getNoiseFloor() const { return emaFloor; }
@@ -55,6 +59,7 @@ private:
     std::atomic<float> minPadding{ DEFAULT_MIN_PADDING };
     std::atomic<float> maxPadding{ DEFAULT_MAX_PADDING };
     std::atomic<bool> resetRequested{ true };
+    std::atomic<bool> snapRequested{ false };
 
     std::atomic<bool> haveStats{ false };
     std::atomic<float> emaFloor{ 0.0f };
@@ -63,5 +68,6 @@ private:
     std::atomic<float> rangeMax{ 0.0f };
 
     std::vector<float> scratch;
+    int lastSize = 0;
     EventHandler<ImGui::WaterFall::FFTRedrawArgs> redrawHandler;
 };
