@@ -3,6 +3,7 @@
 #include <imgui_internal.h>
 #include <imutils.h>
 #include <algorithm>
+#include <cmath>
 #include <volk/volk.h>
 #include <utils/flog.h>
 #include <gui/gui.h>
@@ -72,6 +73,29 @@ inline void doZoom(int offset, int width, int inSize, int outSize, float* in, fl
     }
 
     float factor = (float)width / (float)outSize;
+
+    // Zoomed in far enough that a bin spans more than one output pixel: instead of repeating each bin as a flat
+    // block, linearly interpolate between neighbouring bins (bin i is centred at i + 0.5), so the trace becomes
+    // a sloped line. Cost is one lerp per output pixel, i.e. cheaper than the max-search used when zoomed out.
+    if (factor < 1.0f && inSize > 1) {
+        const int last = inSize - 1;
+        float pos = (float)offset + 0.5f * factor - 0.5f; // centre of output pixel 0, in bin-centre units
+        for (int i = 0; i < outSize; i++, pos += factor) {
+            float p = std::clamp<float>(pos, 0.0f, (float)last);
+            int i0 = (int)p;
+            int i1 = std::min(i0 + 1, last);
+            float a = in[i0];
+            float b = in[i1];
+            if (std::isfinite(a) && std::isfinite(b)) {
+                out[i] = a + (b - a) * (p - (float)i0);
+            }
+            else {
+                out[i] = (p - (float)i0 < 0.5f) ? a : b;
+            }
+        }
+        return;
+    }
+
     float sFactor = ceilf(factor);
     float uFactor;
     float id = offset;
