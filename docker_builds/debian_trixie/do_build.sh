@@ -32,7 +32,7 @@ cd librfnm
 mkdir build
 cd build
 cmake .. -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
-make -j2
+make -j1
 make install
 cd ../../
 
@@ -42,7 +42,7 @@ cd libfobos
 mkdir build
 cd build
 cmake .. -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
-make -j2
+make -j1
 make install
 cd ../../
 
@@ -52,7 +52,7 @@ cd rfone_host
 mkdir build
 cd build
 cmake ..
-make -j2
+make -j1
 make install
 cd ../../
 
@@ -64,7 +64,7 @@ cd dlcr_host
 mkdir build
 cd build
 cmake .. -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
-make -j2
+make -j1
 make install
 cd ../../
 
