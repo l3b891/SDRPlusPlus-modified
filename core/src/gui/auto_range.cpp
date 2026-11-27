@@ -74,12 +74,31 @@ void AutoRange::process(float* fft, int size) {
     // Stats are tracked when auto range is on, or when only the lines are shown
     if ((!enabled && !drawLines) || !fft || size <= 0) { return; }
 
-    // Peak over every bin, median over a decimated copy (cheap even for huge FFTs)
-    const int stride = std::max<int>(1, size / 32768);
+    // Only use the part of the spectrum that is currently shown (same mapping the waterfall uses for zooming)
+    int start = 0;
+    int count = size;
+    double wholeBw = gui::waterfall.getBandwidth();
+    double viewBw = gui::waterfall.getViewBandwidth();
+    if (wholeBw > 0.0 && viewBw > 0.0) {
+        double offsetRatio = gui::waterfall.getViewOffset() / (wholeBw / 2.0);
+        int visible = (int)((viewBw / wholeBw) * size);
+        int visStart = (int)((size / 2.0) * (offsetRatio + 1.0)) - (visible / 2);
+        int visEnd = visStart + visible;
+        visStart = std::clamp<int>(visStart, 0, size);
+        visEnd = std::clamp<int>(visEnd, 0, size);
+        if (visEnd - visStart >= 1) {
+            start = visStart;
+            count = visEnd - visStart;
+        }
+    }
+    const float* vis = &fft[start];
+
+    // Peak over every visible bin, median over a decimated copy (cheap even for huge FFTs)
+    const int stride = std::max<int>(1, count / 32768);
     scratch.clear();
     float peak = -INFINITY;
-    for (int i = 0; i < size; i++) {
-        float v = fft[i];
+    for (int i = 0; i < count; i++) {
+        float v = vis[i];
         if (!std::isfinite(v)) { continue; }
         if (v > peak) { peak = v; }
         if ((i % stride) == 0) { scratch.push_back(v); }
