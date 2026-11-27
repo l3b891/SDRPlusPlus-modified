@@ -3,6 +3,7 @@
 #include <utils/flog.h>
 #include <fstream>
 #include <json.hpp>
+#include <gui/fosphor_palette.h>
 
 using nlohmann::json;
 
@@ -43,6 +44,19 @@ namespace colormaps {
             i++;
         }
 
+        maps[map.name] = map;
+    }
+
+    void addBuiltinMaps() {
+        const std::string name = "Fosphor";
+        if (maps.find(name) != maps.end()) { return; }
+
+        Map map;
+        map.name = name;
+        map.author = "Sylvain Munaut (gr-fosphor)";
+        map.entryCount = 256;
+        map.map = new float[map.entryCount * 3];
+        fosphorpalette::histogram(map.map, map.entryCount);
         maps[map.name] = map;
     }
 }

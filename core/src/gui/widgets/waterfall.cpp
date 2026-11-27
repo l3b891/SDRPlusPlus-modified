@@ -141,7 +141,7 @@ namespace ImGui {
         args.pixelToFreqRatio = viewBandwidth / (double)dataWidth;
         args.window = window;
 
-        // Custom background (e.g. phosphor view), below everything else in the spectrum area
+        // Custom background (e.g. fosphor view), below everything else in the spectrum area
         onFFTPreDraw.emit(args);
 
         // Vertical scale

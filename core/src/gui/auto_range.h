@@ -45,7 +45,7 @@ public:
 
     // Default dB margins around the noise floor / peak
     static constexpr float DEFAULT_MIN_PADDING = 6.0f;
-    static constexpr float DEFAULT_MAX_PADDING = 32.0f;
+    static constexpr float DEFAULT_MAX_PADDING = 6.0f;
     static constexpr float DEFAULT_EMA_RATE = 0.05f;
 
 private:

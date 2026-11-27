@@ -3,7 +3,7 @@
 namespace gui {
     MainWindow mainWindow;
     AutoRange autoRange;
-    Phosphor phosphor;
+    Fosphor fosphor;
     ImGui::WaterFall waterfall;
     FrequencySelect freqSelect;
     ThemeManager themeManager;

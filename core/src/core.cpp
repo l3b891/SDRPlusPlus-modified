@@ -116,12 +116,12 @@ int sdrpp_main(int argc, char* argv[]) {
     defConfig["autoRangeEMA"] = 0.05;
     defConfig["autoRangeLines"] = false;
     defConfig["autoRangeMinPadding"] = 6.0;
-    defConfig["autoRangeMaxPadding"] = 32.0;
-    defConfig["phosphor"] = false;
-    defConfig["phosphorEMA"] = 0.01;
-    defConfig["phosphorIntensity"] = 1.0;
-    defConfig["phosphorGamma"] = 0.8;
-    defConfig["phosphorTrace"] = false;
+    defConfig["autoRangeMaxPadding"] = 6.0;
+    defConfig["fosphor"] = false;
+    defConfig["fosphorEMA"] = 0.01;
+    defConfig["fosphorIntensity"] = 1.5;
+    defConfig["fosphorTrace"] = false;
+    defConfig["fosphorColorMap"] = "Fosphor";
     defConfig["bandPlanPos"] = 0;
     defConfig["centerTuning"] = false;
     defConfig["colorMap"] = "Classic";
@@ -171,7 +171,7 @@ int sdrpp_main(int argc, char* argv[]) {
     defConfig["menuElements"][8]["name"] = "Auto Range";
     defConfig["menuElements"][8]["open"] = true;
 
-    defConfig["menuElements"][9]["name"] = "Phosphor View";
+    defConfig["menuElements"][9]["name"] = "Fosphor View";
     defConfig["menuElements"][9]["open"] = true;
 
     defConfig["menuWidth"] = 300;

@@ -16,7 +16,7 @@
 #include <gui/menus/source.h>
 #include <gui/menus/display.h>
 #include <gui/menus/auto_range.h>
-#include <gui/menus/phosphor.h>
+#include <gui/menus/fosphor.h>
 #include <gui/menus/bandplan.h>
 #include <gui/menus/sink.h>
 #include <gui/menus/vfo_color.h>
@@ -77,7 +77,7 @@ void MainWindow::init() {
     gui::menu.registerEntry("Band Plan", bandplanmenu::draw, NULL);
     gui::menu.registerEntry("Display", displaymenu::draw, NULL);
     gui::menu.registerEntry("Auto Range", autorangemenu::draw, NULL);
-    gui::menu.registerEntry("Phosphor View", phosphormenu::draw, NULL);
+    gui::menu.registerEntry("Fosphor View", fosphormenu::draw, NULL);
     gui::menu.registerEntry("Theme", thememenu::draw, NULL);
     gui::menu.registerEntry("VFO Color", vfo_color_menu::draw, NULL);
     gui::menu.registerEntry("Module Manager", module_manager_menu::draw, NULL);
@@ -165,6 +165,8 @@ void MainWindow::init() {
         flog::warn("Color map directory {0} does not exist, not loading modules from directory", modulesDir);
     }
 
+    colormaps::addBuiltinMaps();
+
     gui::waterfall.updatePalletteFromArray(colormaps::maps["Turbo"].map, colormaps::maps["Turbo"].entryCount);
 
     sourcemenu::init();
@@ -172,7 +174,7 @@ void MainWindow::init() {
     bandplanmenu::init();
     displaymenu::init();
     autorangemenu::init();
-    phosphormenu::init();
+    fosphormenu::init();
     vfo_color_menu::init();
     module_manager_menu::init();
 
