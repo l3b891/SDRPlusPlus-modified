@@ -52,7 +52,7 @@ namespace autorangemenu {
             gui::autoRange.resetSettings();
         }
 
-        if (enabled && gui::autoRange.hasStats()) {
+        if ((enabled || lines) && gui::autoRange.hasStats()) {
             ImGui::Text("Noise floor: %.1f dB   Max: %.1f dB", gui::autoRange.getNoiseFloor(), gui::autoRange.getPeak());
         }
     }
