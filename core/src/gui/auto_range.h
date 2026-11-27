@@ -7,6 +7,7 @@
 // Built-in auto range. Every FFT frame produced by the IQ frontend is passed through
 // process(), which updates the smoothed (EMA) noise floor (median) and peak of the frame
 // and sets the spectrum/waterfall min/max levels from them *before* the frame is drawn.
+// Only the part of the spectrum currently in view (after zooming/panning) is used.
 class AutoRange {
 public:
     void init();

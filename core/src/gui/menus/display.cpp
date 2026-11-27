@@ -17,7 +17,7 @@ namespace displaymenu {
     std::vector<std::string> colorMapNames;
     std::string colorMapNamesTxt = "";
     std::string colorMapAuthor = "";
-    int fftRate = 20;
+    int hopDividerId = 0;
     int fftSizeId = 0;
     int uiScaleId = 0;
     bool restartRequired = false;
@@ -29,12 +29,15 @@ namespace displaymenu {
     int snrSmoothingSpeed = 20;
 
     OptionList<int, int> fftSizes;
+    OptionList<int, int> hopDividers;
     OptionList<float, float> uiScales;
 
     void updateFFTSpeeds() {
-        gui::waterfall.setFFTHoldSpeed((float)fftHoldSpeed / ((float)fftRate * 10.0f));
-        gui::waterfall.setFFTSmoothingSpeed(std::min<float>((float)fftSmoothingSpeed / (float)(fftRate * 10.0f), 1.0f));
-        gui::waterfall.setSNRSmoothingSpeed(std::min<float>((float)snrSmoothingSpeed / (float)(fftRate * 10.0f), 1.0f));
+        double rate = sigpath::iqFrontEnd.getFFTFrameRate();
+        if (rate < 1.0) { rate = 1.0; }
+        gui::waterfall.setFFTHoldSpeed((float)fftHoldSpeed / ((float)rate * 10.0f));
+        gui::waterfall.setFFTSmoothingSpeed(std::min<float>((float)fftSmoothingSpeed / (float)(rate * 10.0f), 1.0f));
+        gui::waterfall.setSNRSmoothingSpeed(std::min<float>((float)snrSmoothingSpeed / (float)(rate * 10.0f), 1.0f));
     }
 
     void init() {
@@ -49,6 +52,15 @@ namespace displaymenu {
         fftSizes.define(4096, "4096", 4096);
         fftSizes.define(2048, "2048", 2048);
         fftSizes.define(1024, "1024", 1024);
+
+        // Hop dividers (power of 2). hop = fftSize / divider.
+        // 1 = 0% overlap, 2 = 50%, 4 = 75%, 8 = 87.5%, etc.
+        hopDividers.define(1, "1 (0%)", 1);
+        hopDividers.define(2, "2 (50%)", 2);
+        hopDividers.define(4, "4 (75%)", 4);
+        hopDividers.define(8, "8 (87.5%)", 8);
+        hopDividers.define(16, "16 (93.75%)", 16);
+        hopDividers.define(32, "32 (96.875%)", 32);
 
         showWaterfall = core::configManager.conf["showWaterfall"];
         showWaterfall ? gui::waterfall.showWaterfall() : gui::waterfall.hideWaterfall();
@@ -78,8 +90,18 @@ namespace displaymenu {
         }
         sigpath::iqFrontEnd.setFFTSize(fftSizes.value(fftSizeId));
 
-        fftRate = core::configManager.conf["fftRate"];
-        sigpath::iqFrontEnd.setFFTRate(fftRate);
+        hopDividerId = hopDividers.valueId(2);
+        int hopDiv = 2;
+        if (core::configManager.conf.contains("fftHopDivider")) {
+            hopDiv = core::configManager.conf["fftHopDivider"];
+        } else if (core::configManager.conf.contains("fftRate")) {
+            // Legacy: keep a reasonable default
+            hopDiv = 2;
+        }
+        if (hopDividers.keyExists(hopDiv)) {
+            hopDividerId = hopDividers.keyId(hopDiv);
+        }
+        sigpath::iqFrontEnd.setHopDivider(hopDividers.value(hopDividerId));
 
         gui::menu.locked = core::configManager.conf["lockMenuOrder"];
 
@@ -117,6 +139,10 @@ namespace displaymenu {
     }
 
     void draw(void* ctx) {
+        // Keep smoothing/hold coefficients in sync with the current natural frame rate
+        // (sample rate or FFT size/hop may have changed outside this menu).
+        updateFFTSpeeds();
+
         float menuWidth = ImGui::GetContentRegionAvail().x;
         if (ImGui::Checkbox("Show Waterfall##_sdrpp", &showWaterfall)) {
             setWaterfallShown(showWaterfall);
@@ -191,21 +217,22 @@ namespace displaymenu {
             restartRequired = true;
         }
 
-        ImGui::LeftLabel("FFT Framerate");
+        ImGui::LeftLabel("FFT Hop Divider");
         ImGui::SetNextItemWidth(menuWidth - ImGui::GetCursorPosX());
-        if (ImGui::InputInt("##sdrpp_fft_rate", &fftRate, 1, 10)) {
-            fftRate = std::max<int>(1, fftRate);
-            sigpath::iqFrontEnd.setFFTRate(fftRate);
+        if (ImGui::Combo("##sdrpp_fft_hop_div", &hopDividerId, hopDividers.txt)) {
+            sigpath::iqFrontEnd.setHopDivider(hopDividers.value(hopDividerId));
             updateFFTSpeeds();
             core::configManager.acquire();
-            core::configManager.conf["fftRate"] = fftRate;
+            core::configManager.conf["fftHopDivider"] = hopDividers.key(hopDividerId);
             core::configManager.release(true);
         }
+        ImGui::Text("FFT Framerate: %.1f FPS", sigpath::iqFrontEnd.getFFTFrameRate());
 
         ImGui::LeftLabel("FFT Size");
         ImGui::SetNextItemWidth(menuWidth - ImGui::GetCursorPosX());
         if (ImGui::Combo("##sdrpp_fft_size", &fftSizeId, fftSizes.txt)) {
             sigpath::iqFrontEnd.setFFTSize(fftSizes.value(fftSizeId));
+            updateFFTSpeeds();
             core::configManager.acquire();
             core::configManager.conf["fftSize"] = fftSizes.key(fftSizeId);
             core::configManager.release(true);

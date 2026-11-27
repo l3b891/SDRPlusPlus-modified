@@ -128,7 +128,7 @@ int sdrpp_main(int argc, char* argv[]) {
     defConfig["snrSmoothingSpeed"] = 20;
     defConfig["fastFFT"] = false;
     defConfig["fftHeight"] = 300;
-    defConfig["fftRate"] = 20;
+    defConfig["fftHopDivider"] = 2;
     defConfig["fftSize"] = 65536;
     defConfig["frequency"] = 100000000.0;
     defConfig["fullWaterfallUpdate"] = false;
