@@ -978,8 +978,19 @@ namespace ImGui {
 
         // If FFT hold is enabled, update it
         if (fftHold && latestFFT != NULL && latestFFTHold != NULL && fftLines != 0) {
-            for (int i = 1; i < dataWidth; i++) {
+            for (int i = 0; i < dataWidth; i++) {
                 latestFFTHold[i] = std::max<float>(latestFFT[i], latestFFTHold[i] - fftHoldSpeed);
+            }
+
+            // Push the held values to the waterfall, replacing the row that was just written from the live FFT
+            if (waterfallVisible && waterfallFb != NULL) {
+                float dataRange = waterfallMax - waterfallMin;
+                for (int j = 0; j < dataWidth; j++) {
+                    float pixel = (std::clamp<float>(latestFFTHold[j], waterfallMin, waterfallMax) - waterfallMin) / dataRange;
+                    int id = (int)(pixel * (WATERFALL_RESOLUTION - 1));
+                    waterfallFb[j] = waterfallPallet[id];
+                }
+                waterfallUpdate = true;
             }
         }
 
@@ -1081,6 +1092,8 @@ namespace ImGui {
         lowerFreq = (centerFreq + viewOffset) - (viewBandwidth / 2.0);
         upperFreq = (centerFreq + viewOffset) + (viewBandwidth / 2.0);
         range = findBestRange(bandWidth, maxHSteps);
+        // Held values were computed for the previous zoom level, so they are no longer valid
+        clearFFTHold();
         if (_fullUpdate) { updateWaterfallFb(); };
         updateAllVFOs();
     }
@@ -1103,6 +1116,8 @@ namespace ImGui {
         viewOffset = offset;
         lowerFreq = (centerFreq + viewOffset) - (viewBandwidth / 2.0);
         upperFreq = (centerFreq + viewOffset) + (viewBandwidth / 2.0);
+        // Held values no longer line up with the visible frequencies
+        clearFFTHold();
         if (_fullUpdate) { updateWaterfallFb(); };
         updateAllVFOs();
     }
@@ -1197,15 +1212,22 @@ namespace ImGui {
 
     void WaterFall::setFFTHold(bool hold) {
         fftHold = hold;
-        if (fftHold && latestFFTHold) {
-            for (int i = 0; i < dataWidth; i++) {
-                latestFFTHold[i] = -1000.0;
-            }
+        if (fftHold) {
+            clearFFTHold();
         }
     }
 
     void WaterFall::setFFTHoldSpeed(float speed) {
-        fftHoldSpeed = speed;
+        // Negative speeds would make the held trace climb on its own
+        fftHoldSpeed = std::max<float>(0.0f, speed);
+    }
+
+    void WaterFall::clearFFTHold() {
+        std::lock_guard<std::recursive_mutex> lck(buf_mtx);
+        if (!latestFFTHold) { return; }
+        for (int i = 0; i < dataWidth; i++) {
+            latestFFTHold[i] = -1000.0f;
+        }
     }
 
     void WaterFall::setFFTSmoothing(bool enabled) {

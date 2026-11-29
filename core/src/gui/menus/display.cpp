@@ -106,7 +106,7 @@ namespace displaymenu {
         gui::menu.locked = core::configManager.conf["lockMenuOrder"];
 
         fftHold = core::configManager.conf["fftHold"];
-        fftHoldSpeed = core::configManager.conf["fftHoldSpeed"];
+        fftHoldSpeed = std::max<int>(0, (int)core::configManager.conf["fftHoldSpeed"]);
         gui::waterfall.setFFTHold(fftHold);
         fftSmoothing = core::configManager.conf["fftSmoothing"];
         fftSmoothingSpeed = core::configManager.conf["fftSmoothingSpeed"];
@@ -170,6 +170,7 @@ namespace displaymenu {
         ImGui::SameLine();
         ImGui::FillWidth();
         if (ImGui::InputInt("##sdrpp_fft_hold_speed", &fftHoldSpeed)) {
+            fftHoldSpeed = std::max<int>(0, fftHoldSpeed);
             updateFFTSpeeds();
             core::configManager.acquire();
             core::configManager.conf["fftHoldSpeed"] = fftHoldSpeed;

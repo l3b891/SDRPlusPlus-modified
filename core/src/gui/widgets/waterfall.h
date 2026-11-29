@@ -141,6 +141,7 @@ namespace ImGui {
 
         void setFFTHold(bool hold);
         void setFFTHoldSpeed(float speed);
+        void clearFFTHold();
 
         void setFFTSmoothing(bool enabled);
         void setFFTSmoothingSpeed(float speed);
