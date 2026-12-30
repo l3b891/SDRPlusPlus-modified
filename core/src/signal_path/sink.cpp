@@ -5,6 +5,8 @@
 #include <gui/icons.h>
 
 #include <core.h>
+#include <algorithm>
+#include <cmath>
 
 #define CONCAT(a, b) ((std::string(a) + b).c_str())
 
@@ -50,8 +52,10 @@ void SinkManager::Stream::stop() {
 }
 
 void SinkManager::Stream::setVolume(float volume) {
-    guiVolume = volume;
-    volumeAjust.setVolume(volume);
+    // Direct gain multiplier, 0 to any finite value
+    if (!std::isfinite(volume)) { return; }
+    guiVolume = std::max<float>(volume, 0.0f);
+    volumeAjust.setGain(guiVolume);
 }
 
 float SinkManager::Stream::getVolume() {
@@ -259,7 +263,7 @@ void SinkManager::showVolumeSlider(std::string name, std::string prefix, float w
         ImGui::SameLine();
         ImGui::SetNextItemWidth(width - height - sliderOffset);
         ImGui::SetCursorPosY(ypos + ((height - sliderHeight) / 2.0f) + btnBorder);
-        ImGui::SliderFloat((prefix + name).c_str(), &dummy, 0.0f, 1.0f, "");
+        ImGui::InputFloat((prefix + name).c_str(), &dummy, 0.0f, 0.0f, "%g");
         style::endDisabled();
         if (sameLine) { ImGui::SetCursorPosY(ypos); }
         return;
@@ -292,8 +296,9 @@ void SinkManager::showVolumeSlider(std::string name, std::string prefix, float w
 
     ImGui::SetNextItemWidth(width - height - sliderOffset);
     ImGui::SetCursorPosY(ypos + ((height - sliderHeight) / 2.0f) + btnBorder);
-    if (ImGui::SliderFloat((prefix + name).c_str(), &stream->guiVolume, 0.0f, 1.0f, "")) {
-        stream->setVolume(stream->guiVolume);
+    float gain = stream->guiVolume;
+    if (ImGui::InputFloat((prefix + name).c_str(), &gain, 0.0f, 0.0f, "%g")) {
+        stream->setVolume(gain);
         core::configManager.acquire();
         saveStreamConfig(name);
         core::configManager.release(true);

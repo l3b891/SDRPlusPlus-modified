@@ -22,6 +22,13 @@ namespace dsp::audio {
             _volume = powf(volume, 2);
         }
 
+        // Linear amplitude multiplier (no volume curve)
+        void setGain(double gain) {
+            assert(base_type::_block_init);
+            std::lock_guard<std::recursive_mutex> lck(base_type::ctrlMtx);
+            _volume = gain;
+        }
+
         void setMuted(bool muted) {
             assert(base_type::_block_init);
             std::lock_guard<std::recursive_mutex> lck(base_type::ctrlMtx);

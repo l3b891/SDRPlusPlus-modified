@@ -1,5 +1,6 @@
 #pragma once
 #include "../demod.h"
+#include "agc_settings.h"
 #include <dsp/demod/am.h>
 
 namespace demod {
@@ -19,19 +20,14 @@ namespace demod {
 
             // Load config
             config->acquire();
-            if (config->conf[name][getName()].contains("agcAttack")) {
-                agcAttack = config->conf[name][getName()]["agcAttack"];
-            }
-            if (config->conf[name][getName()].contains("agcDecay")) {
-                agcDecay = config->conf[name][getName()]["agcDecay"];
-            }
+            agc.load(config->conf[name][getName()]);
             if (config->conf[name][getName()].contains("carrierAgc")) {
                 carrierAgc = config->conf[name][getName()]["carrierAgc"];
             }
             config->release();
 
             // Define structure
-            demod.init(input, carrierAgc ? dsp::demod::AM<dsp::stereo_t>::AGCMode::CARRIER : dsp::demod::AM<dsp::stereo_t>::AGCMode::AUDIO, bandwidth, agcAttack / getIFSampleRate(), agcDecay / getIFSampleRate(), 100.0 / getIFSampleRate(), getIFSampleRate());
+            demod.init(input, carrierAgc ? dsp::demod::AM<dsp::stereo_t>::AGCMode::CARRIER : dsp::demod::AM<dsp::stereo_t>::AGCMode::AUDIO, bandwidth, agc.getType(), agc.rate / getAFSampleRate(), 100.0 / getIFSampleRate(), getIFSampleRate());
         }
 
         void start() { demod.start(); }
@@ -46,22 +42,7 @@ namespace demod {
                 _config->conf[name][getName()]["carrierAgc"] = carrierAgc;
                 _config->release(true);
             }
-            ImGui::LeftLabel("AGC Attack");
-            ImGui::SetNextItemWidth(menuWidth - ImGui::GetCursorPosX());
-            if (ImGui::SliderFloat(("##_radio_am_agc_attack_" + name).c_str(), &agcAttack, 1.0f, 200.0f)) {
-                demod.setAGCAttack(agcAttack / getIFSampleRate());
-                _config->acquire();
-                _config->conf[name][getName()]["agcAttack"] = agcAttack;
-                _config->release(true);
-            }
-            ImGui::LeftLabel("AGC Decay");
-            ImGui::SetNextItemWidth(menuWidth - ImGui::GetCursorPosX());
-            if (ImGui::SliderFloat(("##_radio_am_agc_decay_" + name).c_str(), &agcDecay, 1.0f, 20.0f)) {
-                demod.setAGCDecay(agcDecay / getIFSampleRate());
-                _config->acquire();
-                _config->conf[name][getName()]["agcDecay"] = agcDecay;
-                _config->release(true);
-            }
+            agc.draw("am_" + name, _config, name, getName(), demod, getAFSampleRate());
         }
 
         void setBandwidth(double bandwidth) { demod.setBandwidth(bandwidth); }
@@ -95,8 +76,7 @@ namespace demod {
 
         ConfigManager* _config = NULL;
 
-        float agcAttack = 50.0f;
-        float agcDecay = 5.0f;
+        AGCSettings agc;
         bool carrierAgc = false;
 
         std::string name;

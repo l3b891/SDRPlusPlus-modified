@@ -1,110 +1,79 @@
 #pragma once
 #include "../processor.h"
+#include <cmath>
 
 namespace dsp::loop {
+    enum AGCType {
+        AGC_OFF,            // Signal is passed through unchanged
+        AGC_ON,             // Attack and release use the same MU
+        AGC_INSTANT_ATTACK  // Attack MU is 1.0, release uses the MU
+    };
+
+    // Envelope follower AGC:
+    //   amp += (|x| - amp) * (amp < |x| ? attackMu : releaseMu)
+    //   y = x / amp
+    // MU is given as rate_hz / samplerate.
     template <class T>
     class AGC : public Processor<T, T> {
         using base_type = Processor<T, T>;
     public:
         AGC() {}
 
-        AGC(stream<T>* in, double setPoint, double attack, double decay, double maxGain, double maxOutputAmp, double initGain = 1.0) { init(in, setPoint, attack, decay, maxGain, maxOutputAmp, initGain); }
+        AGC(stream<T>* in, AGCType type, double mu) { init(in, type, mu); }
 
-        void init(stream<T>* in, double setPoint, double attack, double decay, double maxGain, double maxOutputAmp, double initGain = 1.0) {
-            _setPoint = setPoint;
-            _attack = attack;
-            _invAttack = 1.0f - _attack;
-            _decay = decay;
-            _invDecay = 1.0f - _decay;
-            _maxGain = maxGain;
-            _maxOutputAmp = maxOutputAmp;
-            _initGain = initGain;
-            amp = _setPoint / _initGain;
+        void init(stream<T>* in, AGCType type, double mu) {
+            _type = type;
+            _mu = clampMu(mu);
+            amp = 1.0f;
             base_type::init(in);
         }
 
-        void setSetPoint(double setPoint) {
+        void setType(AGCType type) {
             assert(base_type::_block_init);
             std::lock_guard<std::recursive_mutex> lck(base_type::ctrlMtx);
-            _setPoint = setPoint;
+            _type = type;
+            amp = 1.0f;
         }
 
-        void setAttack(double attack) {
+        void setMu(double mu) {
             assert(base_type::_block_init);
             std::lock_guard<std::recursive_mutex> lck(base_type::ctrlMtx);
-            _attack = attack;
-            _invAttack = 1.0f - _attack;
-        }
-
-        void setDecay(double decay) {
-            assert(base_type::_block_init);
-            std::lock_guard<std::recursive_mutex> lck(base_type::ctrlMtx);
-            _decay = decay;
-            _invDecay = 1.0f - _decay;
-        }
-
-        void setMaxGain(double maxGain) {
-            assert(base_type::_block_init);
-            std::lock_guard<std::recursive_mutex> lck(base_type::ctrlMtx);
-            _maxGain = maxGain;
-        }
-
-        void setMaxOutputAmp(double maxOutputAmp) {
-            assert(base_type::_block_init);
-            std::lock_guard<std::recursive_mutex> lck(base_type::ctrlMtx);
-            _maxOutputAmp = maxOutputAmp;
-        }
-
-        void setInitialGain(double initGain) {
-            assert(base_type::_block_init);
-            std::lock_guard<std::recursive_mutex> lck(base_type::ctrlMtx);
-            _initGain = initGain;
+            _mu = clampMu(mu);
         }
 
         void reset() {
             assert(base_type::_block_init);
             std::lock_guard<std::recursive_mutex> lck(base_type::ctrlMtx);
-            amp = _setPoint / _initGain;
+            amp = 1.0f;
         }
 
         inline int process(int count, T* in, T* out) {
+            const AGCType type = _type;
+            if (type == AGC_OFF) {
+                if (in != out) { memcpy(out, in, count * sizeof(T)); }
+                return count;
+            }
+            const float releaseMu = _mu;
+            const float attackMu = (type == AGC_INSTANT_ATTACK) ? 1.0f : releaseMu;
+
             for (int i = 0; i < count; i++) {
-                // Get signal amplitude
-                float inAmp, gain;
+                float f;
                 if constexpr (std::is_same_v<T, complex_t>) {
-                    inAmp = in[i].amplitude();
+                    f = in[i].amplitude();
                 }
                 if constexpr (std::is_same_v<T, float>) {
-                    inAmp = fabsf(in[i]);
+                    f = fabsf(in[i]);
                 }
 
-                // Update average amplitude
-                if (inAmp != 0.0f) {
-                    amp = (inAmp > amp) ? ((amp * _invAttack) + (inAmp * _attack)) : ((amp * _invDecay) + (inAmp * _decay));
-                    gain = std::min<float>(_setPoint / amp, _maxGain);
-                }
-                else {
-                    gain = 1.0f;
+                // A single NaN/Inf sample must not poison the envelope forever
+                if (std::isfinite(f)) {
+                    amp += (f - amp) * ((amp < f) ? attackMu : releaseMu);
                 }
 
-                // If clipping is detected look ahead and correct
-                if (inAmp*gain > _maxOutputAmp) {
-                    float maxAmp = 0;
-                    for (int j = i; j < count; j++) {
-                        if constexpr (std::is_same_v<T, complex_t>) {
-                            inAmp = in[j].amplitude();
-                        }
-                        if constexpr (std::is_same_v<T, float>) {
-                            inAmp = fabsf(in[j]);
-                        }
-                        if (inAmp > maxAmp) { maxAmp = inAmp; }
-                    }
-                    amp = maxAmp;
-                    gain = std::min<float>(_setPoint / amp, _maxGain);
-                }
-                
-                // Scale output by gain
-                out[i] = in[i] * gain;
+                // Floor only prevents a division by zero after long silence
+                if (amp < MIN_AMP) { amp = MIN_AMP; }
+
+                out[i] = in[i] * (1.0f / amp);
             }
             return count;
         }
@@ -121,16 +90,16 @@ namespace dsp::loop {
         }
 
     protected:
-        float _setPoint;
-        float _attack;
-        float _invAttack;
-        float _decay;
-        float _invDecay;
-        float _maxGain;
-        float _maxOutputAmp;
-        float _initGain;
+        static constexpr float MIN_AMP = 1e-7f;
 
-        float amp = 1.0;
+        static float clampMu(double mu) {
+            if (!(mu > 0.0)) { return 0.0f; }
+            return (mu < 1.0) ? (float)mu : 1.0f;
+        }
+
+        AGCType _type;
+        float _mu;
+        float amp = 1.0f;
 
     };
 }

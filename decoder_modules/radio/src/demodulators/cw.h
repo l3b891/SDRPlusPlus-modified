@@ -1,5 +1,6 @@
 #pragma once
 #include "../demod.h"
+#include "agc_settings.h"
 #include <dsp/demod/cw.h>
 
 namespace demod {
@@ -22,19 +23,14 @@ namespace demod {
 
             // Load config
             config->acquire();
-            if (config->conf[name][getName()].contains("agcAttack")) {
-                agcAttack = config->conf[name][getName()]["agcAttack"];
-            }
-            if (config->conf[name][getName()].contains("agcDecay")) {
-                agcDecay = config->conf[name][getName()]["agcDecay"];
-            }
+            agc.load(config->conf[name][getName()]);
             if (config->conf[name][getName()].contains("tone")) {
                 tone = config->conf[name][getName()]["tone"];
             }
             config->release();
 
             // Define structure
-            demod.init(input, tone, agcAttack / getIFSampleRate(), agcDecay / getIFSampleRate(), getIFSampleRate());
+            demod.init(input, tone, agc.getType(), agc.rate / getAFSampleRate(), getIFSampleRate());
         }
 
         void start() { demod.start(); }
@@ -43,22 +39,7 @@ namespace demod {
 
         void showMenu() {
             float menuWidth = ImGui::GetContentRegionAvail().x;
-            ImGui::LeftLabel("AGC Attack");
-            ImGui::SetNextItemWidth(menuWidth - ImGui::GetCursorPosX());
-            if (ImGui::SliderFloat(("##_radio_cw_agc_attack_" + name).c_str(), &agcAttack, 1.0f, 200.0f)) {
-                demod.setAGCAttack(agcAttack / getIFSampleRate());
-                _config->acquire();
-                _config->conf[name][getName()]["agcAttack"] = agcAttack;
-                _config->release(true);
-            }
-            ImGui::LeftLabel("AGC Decay");
-            ImGui::SetNextItemWidth(menuWidth - ImGui::GetCursorPosX());
-            if (ImGui::SliderFloat(("##_radio_cw_agc_decay_" + name).c_str(), &agcDecay, 1.0f, 20.0f)) {
-                demod.setAGCDecay(agcDecay / getIFSampleRate());
-                _config->acquire();
-                _config->conf[name][getName()]["agcDecay"] = agcDecay;
-                _config->release(true);
-            }
+            agc.draw("cw_" + name, _config, name, getName(), demod, getAFSampleRate());
             ImGui::LeftLabel("Tone Frequency");
             ImGui::FillWidth();
             if (ImGui::InputInt(("Stereo##_radio_cw_tone_" + name).c_str(), &tone, 10, 100)) {
@@ -102,8 +83,7 @@ namespace demod {
 
         std::string name;
 
-        float agcAttack = 100.0f;
-        float agcDecay = 5.0f;
+        AGCSettings agc;
         int tone = 800;
 
         EventHandler<float> afbwChangeHandler;

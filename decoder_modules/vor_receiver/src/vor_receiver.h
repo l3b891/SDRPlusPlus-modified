@@ -28,7 +28,7 @@ namespace vor {
         }
 
         void init(dsp::stream<dsp::complex_t>* in) {
-            amd.init(NULL, dsp::demod::AM<float>::CARRIER, VOR_IN_SR, 50.0f / VOR_IN_SR, 5.0f / VOR_IN_SR, 100.0f / VOR_IN_SR, VOR_IN_SR);
+            amd.init(NULL, dsp::demod::AM<float>::CARRIER, VOR_IN_SR, dsp::loop::AGC_ON, 5.0f / VOR_IN_SR, 100.0f / VOR_IN_SR, VOR_IN_SR);
             amr2c.init(NULL);
             fmr2c.init(NULL);
             fmx.init(NULL, -9960, VOR_IN_SR);

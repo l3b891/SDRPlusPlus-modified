@@ -160,13 +160,18 @@ void IQFrontEnd::removeVFO(std::string name) {
 }
 
 void IQFrontEnd::setFFTSize(int size) {
+    // The FFT thread must be stopped before the size changes: it uses _fftSize to index its buffers
+    fftSink.tempStop();
     _fftSize = size;
     updateFFTPath(true);
+    fftSink.tempStart();
 }
 
 void IQFrontEnd::setHopDivider(int divider) {
+    fftSink.tempStop();
     _hopDivider = std::max(1, divider);
     updateFFTPath();
+    fftSink.tempStart();
 }
 
 double IQFrontEnd::getFFTFrameRate() {

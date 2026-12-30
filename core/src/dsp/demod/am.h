@@ -18,7 +18,7 @@ namespace dsp::demod {
 
         AM() {}
 
-        AM(stream<complex_t>* in, AGCMode agcMode, double bandwidth, double agcAttack, double agcDecay, double dcBlockRate, double samplerate) { init(in, agcMode, bandwidth, agcAttack, agcDecay, dcBlockRate, samplerate); }
+        AM(stream<complex_t>* in, AGCMode agcMode, double bandwidth, loop::AGCType agcType, double agcMu, double dcBlockRate, double samplerate) { init(in, agcMode, bandwidth, agcType, agcMu, dcBlockRate, samplerate); }
 
         ~AM() {
             if (!base_type::_block_init) { return; }
@@ -26,13 +26,13 @@ namespace dsp::demod {
             taps::free(lpfTaps);
         }
 
-        void init(stream<complex_t>* in, AGCMode agcMode, double bandwidth, double agcAttack, double agcDecay, double dcBlockRate, double samplerate) {
+        void init(stream<complex_t>* in, AGCMode agcMode, double bandwidth, loop::AGCType agcType, double agcMu, double dcBlockRate, double samplerate) {
             _agcMode = agcMode;
             _bandwidth = bandwidth;
             _samplerate = samplerate;
 
-            carrierAgc.init(NULL, 1.0, agcAttack, agcDecay, 10e6, 10.0, INFINITY);
-            audioAgc.init(NULL, 1.0, agcAttack, agcDecay, 10e6, 10.0, INFINITY);
+            carrierAgc.init(NULL, agcType, agcMu);
+            audioAgc.init(NULL, agcType, agcMu);
             dcBlock.init(NULL, dcBlockRate);
             lpfTaps = taps::lowPass(bandwidth / 2.0, (bandwidth / 2.0) * 0.1, samplerate);
             lpf.init(NULL, lpfTaps);
@@ -66,18 +66,18 @@ namespace dsp::demod {
             lpf.setTaps(lpfTaps);
         }
 
-        void setAGCAttack(double attack) {
+        void setAGCType(loop::AGCType type) {
             assert(base_type::_block_init);
             std::lock_guard<std::recursive_mutex> lck(base_type::ctrlMtx);
-            carrierAgc.setAttack(attack);
-            audioAgc.setAttack(attack);
+            carrierAgc.setType(type);
+            audioAgc.setType(type);
         }
 
-        void setAGCDecay(double decay) {
+        void setAGCMu(double mu) {
             assert(base_type::_block_init);
             std::lock_guard<std::recursive_mutex> lck(base_type::ctrlMtx);
-            carrierAgc.setDecay(decay);
-            audioAgc.setDecay(decay);
+            carrierAgc.setMu(mu);
+            audioAgc.setMu(mu);
         }
 
         void setDCBlockRate(double rate) {

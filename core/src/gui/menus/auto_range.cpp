@@ -2,58 +2,72 @@
 #include <imgui.h>
 #include <gui/gui.h>
 #include <gui/style.h>
-#include <gui/auto_range.h>
+#include <core.h>
 #include <algorithm>
+#include <cmath>
+#include <vector>
 
 namespace autorangemenu {
+    // dB shown below the noise floor, and dB from the noise floor up to the top of the range
+    float below = 6.0f;
+    float above = 10.0f;
+
     void init() {
-        gui::autoRange.init();
+        core::configManager.acquire();
+        below = core::configManager.conf["autoRangeMinPadding"];
+        above = core::configManager.conf["autoRangeAboveFloor"];
+        core::configManager.release();
+    }
+
+    static void save() {
+        core::configManager.acquire();
+        core::configManager.conf["autoRangeMinPadding"] = below;
+        core::configManager.conf["autoRangeAboveFloor"] = above;
+        core::configManager.release(true);
+    }
+
+    // Noise floor = median of the FFT line that is currently drawn
+    static void fit() {
+        std::vector<float> data;
+        int width = 0;
+        float* fft = gui::waterfall.acquireLatestFFT(width);
+        if (!fft) { return; }
+        for (int i = 0; i < width; i++) {
+            // -1000 marks pixels that have no data yet
+            if (std::isfinite(fft[i]) && fft[i] > -500.0f) { data.push_back(fft[i]); }
+        }
+        gui::waterfall.releaseLatestFFT();
+        if (data.empty()) { return; }
+
+        auto mid = data.begin() + (data.size() / 2);
+        std::nth_element(data.begin(), mid, data.end());
+        float floor = *mid;
+
+        // Keep inside the range of the Min/Max sliders
+        float min = std::clamp<float>(floor - below, -160.0f, -1.0f);
+        float max = std::clamp<float>(floor + above, min + 1.0f, 0.0f);
+        gui::mainWindow.setFFTRange(min, max);
     }
 
     void draw(void* ctx) {
         float menuWidth = ImGui::GetContentRegionAvail().x;
-        bool enabled = gui::autoRange.isEnabled();
-        if (ImGui::Checkbox("Continuous Auto Range##_sdrpp_auto_range", &enabled)) {
-            gui::autoRange.setEnabled(enabled);
-        }
 
-        bool lines = gui::autoRange.getDrawLines();
-        if (ImGui::Checkbox("Show noise floor / max lines##_sdrpp_auto_range_lines", &lines)) {
-            gui::autoRange.setDrawLines(lines);
-        }
-
-        float rate = gui::autoRange.getEmaRate();
-        ImGui::LeftLabel("EMA rate");
+        ImGui::LeftLabel("Min below floor (dB)");
         ImGui::FillWidth();
-        if (ImGui::InputFloat("##_sdrpp_auto_range_ema", &rate, 0.01f, 0.1f, "%.4f")) {
-            gui::autoRange.setEmaRate(rate);
-        }
-        if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("Smoothing factor per displayed FFT frame (0.0001 - 1.0).\nLower = smoother/slower, 1.0 = no smoothing.");
+        if (ImGui::InputFloat("##_sdrpp_auto_range_below", &below, 0.0f, 0.0f, "%.1f")) {
+            below = std::isfinite(below) ? std::max<float>(below, 0.0f) : 6.0f;
+            save();
         }
 
-        float minPad = gui::autoRange.getMinPadding();
-        ImGui::LeftLabel("Min padding (dB)");
+        ImGui::LeftLabel("Max above floor (dB)");
         ImGui::FillWidth();
-        if (ImGui::InputFloat("##_sdrpp_auto_range_minpad", &minPad, 1.0f, 5.0f, "%.1f")) {
-            gui::autoRange.setMinPadding(minPad);
-        }
-        if (ImGui::IsItemHovered()) { ImGui::SetTooltip("Extra dB shown below the noise floor.\n0 = nothing below the floor is visible."); }
-
-        float maxPad = gui::autoRange.getMaxPadding();
-        ImGui::LeftLabel("Max padding (dB)");
-        ImGui::FillWidth();
-        if (ImGui::InputFloat("##_sdrpp_auto_range_maxpad", &maxPad, 1.0f, 5.0f, "%.1f")) {
-            gui::autoRange.setMaxPadding(maxPad);
-        }
-        if (ImGui::IsItemHovered()) { ImGui::SetTooltip("Extra dB shown above the max.\n0 = nothing above the max is visible."); }
-
-        if (ImGui::Button("Reset to default##_sdrpp_auto_range_reset", ImVec2(menuWidth, 0))) {
-            gui::autoRange.resetSettings();
+        if (ImGui::InputFloat("##_sdrpp_auto_range_above", &above, 0.0f, 0.0f, "%.1f")) {
+            above = std::isfinite(above) ? std::max<float>(above, 1.0f) : 10.0f;
+            save();
         }
 
-        if ((enabled || lines) && gui::autoRange.hasStats()) {
-            ImGui::Text("Noise floor: %.1f dB   Max: %.1f dB", gui::autoRange.getNoiseFloor(), gui::autoRange.getPeak());
+        if (ImGui::Button("Fit to current data##_sdrpp_auto_range_fit", ImVec2(menuWidth, 0))) {
+            fit();
         }
     }
 }

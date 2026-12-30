@@ -112,16 +112,8 @@ int sdrpp_main(int argc, char* argv[]) {
     defConfig["bandColors"]["military"] = "#FFFF00FF";
     defConfig["bandPlan"] = "General";
     defConfig["bandPlanEnabled"] = true;
-    defConfig["autoRange"] = false;
-    defConfig["autoRangeEMA"] = 0.05;
-    defConfig["autoRangeLines"] = false;
+    defConfig["autoRangeAboveFloor"] = 10.0;
     defConfig["autoRangeMinPadding"] = 6.0;
-    defConfig["autoRangeMaxPadding"] = 6.0;
-    defConfig["fosphor"] = false;
-    defConfig["fosphorEMA"] = 0.01;
-    defConfig["fosphorIntensity"] = 1.5;
-    defConfig["fosphorTrace"] = false;
-    defConfig["fosphorColorMap"] = "Fosphor";
     defConfig["bandPlanPos"] = 0;
     defConfig["centerTuning"] = false;
     defConfig["colorMap"] = "Classic";
@@ -170,9 +162,6 @@ int sdrpp_main(int argc, char* argv[]) {
 
     defConfig["menuElements"][8]["name"] = "Auto Range";
     defConfig["menuElements"][8]["open"] = true;
-
-    defConfig["menuElements"][9]["name"] = "Fosphor View";
-    defConfig["menuElements"][9]["open"] = true;
 
 
     defConfig["menuWidth"] = 300;

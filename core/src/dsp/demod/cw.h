@@ -12,14 +12,14 @@ namespace dsp::demod {
     public:
         CW() {}
         
-        CW(stream<complex_t>* in, double tone, double agcAttack, double agcDecay, double samplerate) { init(in, tone, agcAttack, agcDecay, samplerate); }
+        CW(stream<complex_t>* in, double tone, loop::AGCType agcType, double agcMu, double samplerate) { init(in, tone, agcType, agcMu, samplerate); }
 
-        void init(stream<complex_t>* in, double tone, double agcAttack, double agcDecay, double samplerate) {
+        void init(stream<complex_t>* in, double tone, loop::AGCType agcType, double agcMu, double samplerate) {
             _tone = tone;
             _samplerate = samplerate;
             
             xlator.init(NULL, tone, samplerate);
-            agc.init(NULL, 1.0, agcAttack, agcDecay, 10e6, 10.0, INFINITY);
+            agc.init(NULL, agcType, agcMu);
 
             if constexpr (std::is_same_v<T, float>) {
                 agc.out.free();
@@ -35,16 +35,16 @@ namespace dsp::demod {
             xlator.setOffset(_tone, _samplerate);
         }
 
-        void setAGCAttack(double attack) {
+        void setAGCType(loop::AGCType type) {
             assert(base_type::_block_init);
             std::lock_guard<std::recursive_mutex> lck(base_type::ctrlMtx);
-            agc.setAttack(attack);
+            agc.setType(type);
         }
 
-        void setAGCDecay(double decay) {
+        void setAGCMu(double mu) {
             assert(base_type::_block_init);
             std::lock_guard<std::recursive_mutex> lck(base_type::ctrlMtx);
-            agc.setDecay(decay);
+            agc.setMu(mu);
         }
 
         void setSamplerate(double samplerate) {

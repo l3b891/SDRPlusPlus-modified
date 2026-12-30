@@ -165,17 +165,12 @@ namespace ImGui {
         args.pixelToFreqRatio = viewBandwidth / (double)dataWidth;
         args.window = window;
 
-        // Custom background (e.g. fosphor view), below everything else in the spectrum area
-        onFFTPreDraw.emit(args);
-
         // Vertical scale
         for (float line = startLine; line > fftMin; line -= vRange) {
             float yPos = fftAreaMax.y - ((line - fftMin) * scaleFactor);
-            if (fftGridVisible) {
-                window->DrawList->AddLine(ImVec2(fftAreaMin.x, roundf(yPos)),
-                                          ImVec2(fftAreaMax.x, roundf(yPos)),
-                                          IM_COL32(50, 50, 50, 255), style::uiScale);
-            }
+            window->DrawList->AddLine(ImVec2(fftAreaMin.x, roundf(yPos)),
+                                      ImVec2(fftAreaMax.x, roundf(yPos)),
+                                      IM_COL32(50, 50, 50, 255), style::uiScale);
             sprintf(buf, "%d", (int)line);
             ImVec2 txtSz = ImGui::CalcTextSize(buf);
             window->DrawList->AddText(ImVec2(fftAreaMin.x - txtSz.x - textVOffset, roundf(yPos - (txtSz.y / 2.0))), text, buf);
@@ -186,11 +181,9 @@ namespace ImGui {
         float scaleVOfsset = 7 * style::uiScale;
         for (double freq = startFreq; freq < upperFreq; freq += range) {
             double xPos = fftAreaMin.x + ((freq - lowerFreq) * horizScale);
-            if (fftGridVisible) {
-                window->DrawList->AddLine(ImVec2(roundf(xPos), fftAreaMin.y + 1),
-                                          ImVec2(roundf(xPos), fftAreaMax.y),
-                                          IM_COL32(50, 50, 50, 255), style::uiScale);
-            }
+            window->DrawList->AddLine(ImVec2(roundf(xPos), fftAreaMin.y + 1),
+                                      ImVec2(roundf(xPos), fftAreaMax.y),
+                                      IM_COL32(50, 50, 50, 255), style::uiScale);
             window->DrawList->AddLine(ImVec2(roundf(xPos), fftAreaMax.y),
                                       ImVec2(roundf(xPos), fftAreaMax.y + scaleVOfsset),
                                       text, style::uiScale);
@@ -200,7 +193,7 @@ namespace ImGui {
         }
 
         // Data
-        if (fftTraceVisible && latestFFT != NULL && fftLines != 0) {
+        if (latestFFT != NULL && fftLines != 0) {
             for (int i = 1; i < dataWidth; i++) {
                 double aPos = fftAreaMax.y - ((latestFFT[i - 1] - fftMin) * scaleFactor);
                 double bPos = fftAreaMax.y - ((latestFFT[i] - fftMin) * scaleFactor);
@@ -208,10 +201,8 @@ namespace ImGui {
                 bPos = std::clamp<double>(bPos, fftAreaMin.y + 1, fftAreaMax.y);
                 window->DrawList->AddLine(ImVec2(fftAreaMin.x + i - 1, roundf(aPos)),
                                           ImVec2(fftAreaMin.x + i, roundf(bPos)), trace, 1.0);
-                if (fftTraceFillVisible) {
-                    window->DrawList->AddLine(ImVec2(fftAreaMin.x + i, roundf(bPos)),
-                                              ImVec2(fftAreaMin.x + i, fftAreaMax.y), shadow, 1.0);
-                }
+                window->DrawList->AddLine(ImVec2(fftAreaMin.x + i, roundf(bPos)),
+                                          ImVec2(fftAreaMin.x + i, fftAreaMax.y), shadow, 1.0);
             }
         }
 
@@ -599,7 +590,7 @@ namespace ImGui {
         double vfoMaxSizeFreq = _vfo->centerOffset + _vfo->bandwidth;
         int vfoMinSideOffset = std::clamp<int>(((vfoMinSizeFreq / (wholeBandwidth / 2.0)) * (double)(rawFFTSize / 2)) + (rawFFTSize / 2), 0, rawFFTSize);
         int vfoMinOffset = std::clamp<int>(((vfoMinFreq / (wholeBandwidth / 2.0)) * (double)(rawFFTSize / 2)) + (rawFFTSize / 2), 0, rawFFTSize);
-        int vfoMaxOffset = std::clamp<int>(((vfoMaxFreq / (wholeBandwidth / 2.0)) * (double)(rawFFTSize / 2)) + (rawFFTSize / 2), 0, rawFFTSize);
+        int vfoMaxOffset = std::clamp<int>(((vfoMaxFreq / (wholeBandwidth / 2.0)) * (double)(rawFFTSize / 2)) + (rawFFTSize / 2), 0, rawFFTSize - 1);
         int vfoMaxSideOffset = std::clamp<int>(((vfoMaxSizeFreq / (wholeBandwidth / 2.0)) * (double)(rawFFTSize / 2)) + (rawFFTSize / 2), 0, rawFFTSize);
 
         double avg = 0;
@@ -927,18 +918,8 @@ namespace ImGui {
         int drawDataSize = (viewBandwidth / wholeBandwidth) * rawFFTSize;
         int drawDataStart = (((double)rawFFTSize / 2.0) * (offsetRatio + 1)) - (drawDataSize / 2);
 
-        FFTPushedArgs pushedArgs;
-        pushedArgs.data = latestFFT;
-        pushedArgs.width = dataWidth;
-        pushedArgs.rawFFTSize = rawFFTSize;
-        pushedArgs.viewBandwidth = viewBandwidth;
-        pushedArgs.viewOffset = viewOffset;
-        pushedArgs.centerFrequency = centerFreq;
-
         if (waterfallVisible) {
             doZoom(drawDataStart, drawDataSize, rawFFTSize, dataWidth, &rawFFTs[currentFFTLine * rawFFTSize], latestFFT);
-            // Listeners (auto range) may change the levels here, so this row is coloured with the new ones
-            onFFTPushed.emit(pushedArgs);
             memmove(&waterfallFb[dataWidth], waterfallFb, dataWidth * (waterfallHeight - 1) * sizeof(uint32_t));
             float pixel;
             float dataRange = waterfallMax - waterfallMin;
@@ -952,7 +933,6 @@ namespace ImGui {
         else {
             doZoom(drawDataStart, drawDataSize, rawFFTSize, dataWidth, rawFFTs, latestFFT);
             fftLines = 1;
-            onFFTPushed.emit(pushedArgs);
         }
 
         // Apply smoothing if enabled
@@ -1194,15 +1174,18 @@ namespace ImGui {
     void WaterFall::setRawFFTSize(int size) {
         std::lock_guard<std::recursive_mutex> lck(buf_mtx);
         rawFFTSize = size;
-        int wfSize = std::max<int>(1, waterfallHeight);
-        if (rawFFTs != NULL) {
-            rawFFTs = (float*)realloc(rawFFTs, rawFFTSize * wfSize * sizeof(float));
-        }
-        else {
-            rawFFTs = (float*)malloc(rawFFTSize * wfSize * sizeof(float));
-        }
+        size_t wfSize = std::max<int>(1, waterfallHeight);
+        size_t bytes = (size_t)rawFFTSize * wfSize * sizeof(float);
+        // The old contents are discarded, so free first instead of using realloc
+        free(rawFFTs);
+        rawFFTs = (float*)malloc(bytes);
+        currentFFTLine = 0;
         fftLines = 0;
-        memset(rawFFTs, 0, rawFFTSize * waterfallHeight * sizeof(float));
+        if (rawFFTs == NULL) {
+            flog::error("Could not allocate the waterfall buffer");
+            return;
+        }
+        memset(rawFFTs, 0, bytes);
         updateWaterfallFb();
     }
 

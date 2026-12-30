@@ -16,7 +16,6 @@
 #include <gui/menus/source.h>
 #include <gui/menus/display.h>
 #include <gui/menus/auto_range.h>
-#include <gui/menus/fosphor.h>
 #include <gui/menus/bandplan.h>
 #include <gui/menus/sink.h>
 #include <gui/menus/vfo_color.h>
@@ -77,7 +76,6 @@ void MainWindow::init() {
     gui::menu.registerEntry("Band Plan", bandplanmenu::draw, NULL);
     gui::menu.registerEntry("Display", displaymenu::draw, NULL);
     gui::menu.registerEntry("Auto Range", autorangemenu::draw, NULL);
-    gui::menu.registerEntry("Fosphor View", fosphormenu::draw, NULL);
     gui::menu.registerEntry("Theme", thememenu::draw, NULL);
     gui::menu.registerEntry("VFO Color", vfo_color_menu::draw, NULL);
     gui::menu.registerEntry("Module Manager", module_manager_menu::draw, NULL);
@@ -174,7 +172,6 @@ void MainWindow::init() {
     bandplanmenu::init();
     displaymenu::init();
     autorangemenu::init();
-    fosphormenu::init();
     vfo_color_menu::init();
     module_manager_menu::init();
 
@@ -640,22 +637,6 @@ void MainWindow::draw() {
 
     ImGui::NewLine();
 
-    // While auto range is on, it owns min/max (the sliders just show its values)
-    bool autoRangeActive = gui::autoRange.isEnabled() && gui::autoRange.hasStats();
-    if (autoRangeActive) {
-        fftMin = gui::autoRange.getMin();
-        fftMax = gui::autoRange.getMax();
-    }
-    else if (autoRangeWasActive) {
-        // Back to manual: restore the user's levels
-        core::configManager.acquire();
-        fftMin = core::configManager.conf["min"];
-        fftMax = core::configManager.conf["max"];
-        core::configManager.release();
-    }
-    autoRangeWasActive = autoRangeActive;
-    if (autoRangeActive) { ImGui::BeginDisabled(); }
-
     ImGui::SetCursorPosX((ImGui::GetWindowSize().x / 2.0) - (ImGui::CalcTextSize("Max").x / 2.0));
     ImGui::TextUnformatted("Max");
     ImGui::SetCursorPosX((ImGui::GetWindowSize().x / 2.0) - 10 * style::uiScale);
@@ -679,8 +660,6 @@ void MainWindow::draw() {
         core::configManager.release(true);
     }
 
-    if (autoRangeActive) { ImGui::EndDisabled(); }
-
     ImGui::EndChild();
 
     gui::waterfall.setFFTMin(fftMin);
@@ -697,6 +676,15 @@ void MainWindow::draw() {
     if (demoWindow) {
         ImGui::ShowDemoWindow();
     }
+}
+
+void MainWindow::setFFTRange(float min, float max) {
+    fftMin = min;
+    fftMax = max;
+    core::configManager.acquire();
+    core::configManager.conf["min"] = fftMin;
+    core::configManager.conf["max"] = fftMax;
+    core::configManager.release(true);
 }
 
 void MainWindow::setPlayState(bool _playing) {

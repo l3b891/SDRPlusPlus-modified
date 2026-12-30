@@ -15,6 +15,7 @@ class MainWindow {
 public:
     void init();
     void draw();
+    void setFFTRange(float min, float max);
     void setViewBandwidthSlider(float bandwidth);
     bool sdrIsRunning();
     void setFirstMenuRender();
@@ -47,7 +48,6 @@ private:
     bool startedWithMenuClosed = false;
     float fftMin = -70.0;
     float fftMax = 0.0;
-    bool autoRangeWasActive = false;
     float bw = 8000000;
     bool playing = false;
     bool showCredits = false;

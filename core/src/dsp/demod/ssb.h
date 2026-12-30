@@ -18,15 +18,15 @@ namespace dsp::demod {
 
         SSB() {}
 
-        SSB(stream<complex_t>* in, Mode mode, double bandwidth, double samplerate, double agcAttack, double agcDecay) { init(in, mode, bandwidth, samplerate, agcAttack, agcDecay); }
+        SSB(stream<complex_t>* in, Mode mode, double bandwidth, double samplerate, loop::AGCType agcType, double agcMu) { init(in, mode, bandwidth, samplerate, agcType, agcMu); }
 
-        void init(stream<complex_t>* in, Mode mode, double bandwidth, double samplerate, double agcAttack, double agcDecay) {
+        void init(stream<complex_t>* in, Mode mode, double bandwidth, double samplerate, loop::AGCType agcType, double agcMu) {
             _mode = mode;
             _bandwidth = bandwidth;
             _samplerate = samplerate;
 
             xlator.init(NULL, getTranslation(), _samplerate);
-            agc.init(NULL, 1.0, agcAttack, agcDecay, 10e6, 10.0, INFINITY);
+            agc.init(NULL, agcType, agcMu);
 
             if constexpr (std::is_same_v<T, float>) {
                 agc.out.free();
@@ -62,16 +62,16 @@ namespace dsp::demod {
             base_type::tempStart();
         }
 
-        void setAGCAttack(double attack) {
+        void setAGCType(loop::AGCType type) {
             assert(base_type::_block_init);
             std::lock_guard<std::recursive_mutex> lck(base_type::ctrlMtx);
-            agc.setAttack(attack);
+            agc.setType(type);
         }
 
-        void setAGCDecay(double decay) {
+        void setAGCMu(double mu) {
             assert(base_type::_block_init);
             std::lock_guard<std::recursive_mutex> lck(base_type::ctrlMtx);
-            agc.setDecay(decay);
+            agc.setMu(mu);
         }
 
         int process(int count, const complex_t* in, T* out) {
