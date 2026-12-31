@@ -5,43 +5,29 @@
 #include <core.h>
 #include <algorithm>
 #include <cmath>
-#include <vector>
 
 namespace autorangemenu {
     // dB shown below the noise floor, and dB from the noise floor up to the top of the range
     float below = 6.0f;
-    float above = 10.0f;
+    float above = 48.0f;
 
     void init() {
         core::configManager.acquire();
         below = core::configManager.conf["autoRangeMinPadding"];
-        above = core::configManager.conf["autoRangeAboveFloor"];
+        above = core::configManager.conf["autoRangeMaxAboveFloor"];
         core::configManager.release();
     }
 
     static void save() {
         core::configManager.acquire();
         core::configManager.conf["autoRangeMinPadding"] = below;
-        core::configManager.conf["autoRangeAboveFloor"] = above;
+        core::configManager.conf["autoRangeMaxAboveFloor"] = above;
         core::configManager.release(true);
     }
 
-    // Noise floor = median of the FFT line that is currently drawn
     static void fit() {
-        std::vector<float> data;
-        int width = 0;
-        float* fft = gui::waterfall.acquireLatestFFT(width);
-        if (!fft) { return; }
-        for (int i = 0; i < width; i++) {
-            // -1000 marks pixels that have no data yet
-            if (std::isfinite(fft[i]) && fft[i] > -500.0f) { data.push_back(fft[i]); }
-        }
-        gui::waterfall.releaseLatestFFT();
-        if (data.empty()) { return; }
-
-        auto mid = data.begin() + (data.size() / 2);
-        std::nth_element(data.begin(), mid, data.end());
-        float floor = *mid;
+        float floor;
+        if (!gui::waterfall.getNoiseFloor(floor)) { return; }
 
         // Keep inside the range of the Min/Max sliders
         float min = std::clamp<float>(floor - below, -160.0f, -1.0f);
@@ -62,7 +48,7 @@ namespace autorangemenu {
         ImGui::LeftLabel("Max above floor (dB)");
         ImGui::FillWidth();
         if (ImGui::InputFloat("##_sdrpp_auto_range_above", &above, 0.0f, 0.0f, "%.1f")) {
-            above = std::isfinite(above) ? std::max<float>(above, 1.0f) : 10.0f;
+            above = std::isfinite(above) ? std::max<float>(above, 1.0f) : 48.0f;
             save();
         }
 

@@ -102,11 +102,13 @@ public:
         resamp.init(NULL, 250000.0, 48000.0);
         hpTaps = dsp::taps::highPass(300.0, 100.0, 48000.0);
         hpf.init(NULL, hpTaps);
+        afAgc.init(NULL, dsp::loop::AGC_OFF, 0.0);
         deemp.init(NULL, 50e-6, 48000.0);
 
         afChain.addBlock(&ctcss, false);
         afChain.addBlock(&resamp, true);
         afChain.addBlock(&hpf, false);
+        afChain.addBlock(&afAgc, false); // Must stay after the high pass
         afChain.addBlock(&deemp, false);
 
         // Initialize the sink
@@ -321,6 +323,7 @@ private:
 
         // Demodulator specific menu
         _this->selectedDemod->showMenu();
+        _this->updateAudioAGC();
 
         // Display the squelch diagnostics
         switch (_this->squelchModes[_this->squelchModeId]) {
@@ -551,6 +554,12 @@ private:
 
             // Configure deemphasis
             setDeemphasisMode(deempModes[deempId]);
+
+            // Configure the audio AGC
+            afChain.enableBlock(&afAgc, [=](dsp::stream<dsp::stereo_t>* out){ stream.setInput(out); });
+            updateAudioAGC();
+            int settle = (int)(audioSampleRate * 0.05) + (highPass ? hpTaps.size / 2 : 0);
+            afAgc.reset(settle);
         }
         else {
             // Disable everything if post processing is disabled
@@ -600,7 +609,17 @@ private:
         // Configure deemphasis sample rate
         deemp.setSamplerate(audioSampleRate);
 
+        // The AGC MU depends on the sample rate
+        updateAudioAGC();
+
         afChain.start();
+    }
+
+    void updateAudioAGC() {
+        demod::AGCSettings* agc = selectedDemod ? selectedDemod->getAudioAGC() : NULL;
+        dsp::loop::AGCType type = agc ? agc->getType() : dsp::loop::AGC_OFF;
+        if (type != afAgc.getType()) { afAgc.setType(type); }
+        afAgc.setMu(agc ? (agc->rate / audioSampleRate) : 0.0);
     }
 
     void setHighPass(bool enabled) {
@@ -862,6 +881,7 @@ private:
     dsp::multirate::RationalResampler<dsp::stereo_t> resamp;
     dsp::tap<float> hpTaps;
     dsp::filter::FIR<dsp::stereo_t, float> hpf;
+    dsp::loop::AGC<dsp::stereo_t> afAgc;
     dsp::filter::Deemphasis<dsp::stereo_t> deemp;
 
     SinkManager::Stream stream;

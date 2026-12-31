@@ -112,7 +112,7 @@ int sdrpp_main(int argc, char* argv[]) {
     defConfig["bandColors"]["military"] = "#FFFF00FF";
     defConfig["bandPlan"] = "General";
     defConfig["bandPlanEnabled"] = true;
-    defConfig["autoRangeAboveFloor"] = 10.0;
+    defConfig["autoRangeMaxAboveFloor"] = 48.0;
     defConfig["autoRangeMinPadding"] = 6.0;
     defConfig["bandPlanPos"] = 0;
     defConfig["centerTuning"] = false;

@@ -30,7 +30,7 @@ namespace demod {
             config->release();
 
             // Define structure
-            demod.init(input, tone, agc.getType(), agc.rate / getAFSampleRate(), getIFSampleRate());
+            demod.init(input, tone, dsp::loop::AGC_OFF, 0.0, getIFSampleRate());
         }
 
         void start() { demod.start(); }
@@ -39,7 +39,7 @@ namespace demod {
 
         void showMenu() {
             float menuWidth = ImGui::GetContentRegionAvail().x;
-            agc.draw("cw_" + name, _config, name, getName(), demod, getAFSampleRate());
+            agc.draw("cw_" + name, _config, name, getName());
             ImGui::LeftLabel("Tone Frequency");
             ImGui::FillWidth();
             if (ImGui::InputInt(("Stereo##_radio_cw_tone_" + name).c_str(), &tone, 10, 100)) {
@@ -75,6 +75,7 @@ namespace demod {
         bool getNBAllowed() { return false; }
         bool getHighPassAllowed() { return false; }
         bool getSquelchAllowed() { return false; }
+        AGCSettings* getAudioAGC() { return &agc; }
         dsp::stream<dsp::stereo_t>* getOutput() { return &demod.out; }
 
     private:

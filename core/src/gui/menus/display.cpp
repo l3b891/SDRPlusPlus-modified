@@ -55,7 +55,7 @@ namespace displaymenu {
 
         // Hop dividers (power of 2). hop = fftSize / divider.
         // 1 = 0% overlap, 2 = 50%, 4 = 75%, 8 = 87.5%, etc.
-        hopDividers.define(1, "1 (0%)", 1);
+        hopDividers.define(1, "1 (0%, misses data)", 1);
         hopDividers.define(2, "2 (50%)", 2);
         hopDividers.define(4, "4 (75%)", 4);
         hopDividers.define(8, "8 (87.5%)", 8);

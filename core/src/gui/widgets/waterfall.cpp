@@ -1,3 +1,4 @@
+#include <vector>
 #include <gui/widgets/waterfall.h>
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -914,6 +915,7 @@ namespace ImGui {
     void WaterFall::pushFFT() {
         if (rawFFTs == NULL) { return; }
         std::lock_guard<std::recursive_mutex> lck(latestFFTMtx);
+        hasRawFFT = true;
         double offsetRatio = viewOffset / (wholeBandwidth / 2.0);
         int drawDataSize = (viewBandwidth / wholeBandwidth) * rawFFTSize;
         int drawDataStart = (((double)rawFFTSize / 2.0) * (offsetRatio + 1)) - (drawDataSize / 2);
@@ -1181,6 +1183,7 @@ namespace ImGui {
         rawFFTs = (float*)malloc(bytes);
         currentFFTLine = 0;
         fftLines = 0;
+        hasRawFFT = false;
         if (rawFFTs == NULL) {
             flog::error("Could not allocate the waterfall buffer");
             return;
@@ -1250,6 +1253,22 @@ namespace ImGui {
     void WaterFall::setSNRSmoothingSpeed(float speed) {
         snrSmoothingAlpha = speed;
         snrSmoothingBeta = 1.0f - speed;
+    }
+
+    bool WaterFall::getNoiseFloor(float& floor) {
+        std::vector<float> data;
+        {
+            std::lock_guard<std::recursive_mutex> lck(buf_mtx);
+            if (rawFFTs == NULL || !hasRawFFT) { return false; }
+            float* line = (waterfallVisible && waterfallHeight > 0) ? &rawFFTs[currentFFTLine * rawFFTSize] : rawFFTs;
+            data.assign(line, line + rawFFTSize);
+        }
+        data.erase(std::remove_if(data.begin(), data.end(), [](float v) { return !std::isfinite(v); }), data.end());
+        if (data.empty()) { return false; }
+        auto mid = data.begin() + (data.size() / 2);
+        std::nth_element(data.begin(), mid, data.end());
+        floor = *mid;
+        return true;
     }
 
     float* WaterFall::acquireLatestFFT(int& width) {
@@ -1439,6 +1458,7 @@ namespace ImGui {
         waterfallVisible = true;
         onResize();
         memset(rawFFTs, 0, waterfallHeight * rawFFTSize * sizeof(float));
+        hasRawFFT = false;
         updateWaterfallFb();
         buf_mtx.unlock();
     }

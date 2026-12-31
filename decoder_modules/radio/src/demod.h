@@ -4,6 +4,7 @@
 #include <gui/widgets/waterfall.h>
 #include <config.h>
 #include <utils/event.h>
+#include "demodulators/agc_settings.h"
 
 enum DeemphasisMode {
     DEEMP_MODE_22US,
@@ -58,6 +59,8 @@ namespace demod {
         virtual bool getHighPassAllowed() = 0;
         virtual bool getSquelchAllowed() = 0;
         virtual dsp::stream<dsp::stereo_t>* getOutput() = 0;
+        // Settings of the AGC to run after the AF filters, NULL for none
+        virtual AGCSettings* getAudioAGC() { return NULL; }
     };
 }
 

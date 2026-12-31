@@ -27,7 +27,7 @@ namespace demod {
             config->release();
 
             // Define structure
-            demod.init(input, dsp::demod::SSB<dsp::stereo_t>::Mode::USB, bandwidth, getIFSampleRate(), agc.getType(), agc.rate / getAFSampleRate());
+            demod.init(input, dsp::demod::SSB<dsp::stereo_t>::Mode::USB, bandwidth, getIFSampleRate(), dsp::loop::AGC_OFF, 0.0);
         }
 
         void start() { demod.start(); }
@@ -35,7 +35,7 @@ namespace demod {
         void stop() { demod.stop(); }
 
         void showMenu() {
-            agc.draw("usb_" + name, _config, name, getName(), demod, getAFSampleRate());
+            agc.draw("usb_" + name, _config, name, getName());
         }
 
         void setBandwidth(double bandwidth) { demod.setBandwidth(bandwidth); }
@@ -62,6 +62,7 @@ namespace demod {
         bool getNBAllowed() { return true; }
         bool getHighPassAllowed() { return true; }
         bool getSquelchAllowed() { return true; }
+        AGCSettings* getAudioAGC() { return &agc; }
         dsp::stream<dsp::stereo_t>* getOutput() { return &demod.out; }
 
     private:

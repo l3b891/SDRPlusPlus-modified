@@ -459,9 +459,6 @@ void MainWindow::draw() {
                 grabbingMenu = true;
             }
         }
-        else {
-            ImGui::SetMouseCursor(ImGuiMouseCursor_Arrow);
-        }
         if (!down && grabbingMenu) {
             grabbingMenu = false;
             menuWidth = newWidth;

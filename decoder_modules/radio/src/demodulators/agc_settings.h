@@ -23,15 +23,14 @@ namespace demod {
             if (conf.contains("agcRate")) { rate = conf["agcRate"]; }
         }
 
-        template <class D>
-        void draw(const std::string& id, ConfigManager* config, const std::string& name, const char* mode, D& dsp, double samplerate) {
+        // Returns true if a setting was changed
+        bool draw(const std::string& id, ConfigManager* config, const std::string& name, const char* mode) {
             float menuWidth = ImGui::GetContentRegionAvail().x;
             bool changed = false;
 
             ImGui::LeftLabel("AGC");
             ImGui::SetNextItemWidth(menuWidth - ImGui::GetCursorPosX());
             if (ImGui::Combo(("##_radio_agc_type_" + id).c_str(), &type, "Off\0On\0On With Instant Attack\0")) {
-                dsp.setAGCType(getType());
                 changed = true;
             }
 
@@ -42,7 +41,6 @@ namespace demod {
             float value = rate;
             if (ImGui::InputFloat(("##_radio_agc_rate_" + id).c_str(), &value, 0.0f, 0.0f, "%g") && std::isfinite(value)) {
                 rate = std::max<float>(value, 0.0f);
-                dsp.setAGCMu(rate / samplerate);
                 changed = true;
             }
             if (off) { style::endDisabled(); }
@@ -53,6 +51,7 @@ namespace demod {
                 config->conf[name][mode]["agcRate"] = rate;
                 config->release(true);
             }
+            return changed;
         }
     };
 }

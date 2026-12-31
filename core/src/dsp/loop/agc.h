@@ -1,6 +1,7 @@
 #pragma once
 #include "../processor.h"
 #include <cmath>
+#include <algorithm>
 
 namespace dsp::loop {
     enum AGCType {
@@ -9,7 +10,7 @@ namespace dsp::loop {
         AGC_INSTANT_ATTACK  // Attack MU is 1.0, release uses the MU
     };
 
-    // Envelope follower AGC:
+    // Envelope follower AGC, amp starts at the magnitude of the first sample:
     //   amp += (|x| - amp) * (amp < |x| ? attackMu : releaseMu)
     //   y = x / amp
     // MU is given as rate_hz / samplerate.
@@ -24,7 +25,8 @@ namespace dsp::loop {
         void init(stream<T>* in, AGCType type, double mu) {
             _type = type;
             _mu = clampMu(mu);
-            amp = 1.0f;
+            seeded = false;
+            skip = 0;
             base_type::init(in);
         }
 
@@ -32,8 +34,11 @@ namespace dsp::loop {
             assert(base_type::_block_init);
             std::lock_guard<std::recursive_mutex> lck(base_type::ctrlMtx);
             _type = type;
-            amp = 1.0f;
+            seeded = false;
+            skip = 0;
         }
+
+        AGCType getType() { return _type; }
 
         void setMu(double mu) {
             assert(base_type::_block_init);
@@ -41,10 +46,12 @@ namespace dsp::loop {
             _mu = clampMu(mu);
         }
 
-        void reset() {
+        // 'settle' samples are muted first, so that filters ahead of the AGC can fill up
+        void reset(int settle = 0) {
             assert(base_type::_block_init);
             std::lock_guard<std::recursive_mutex> lck(base_type::ctrlMtx);
-            amp = 1.0f;
+            seeded = false;
+            skip = settle;
         }
 
         inline int process(int count, T* in, T* out) {
@@ -57,12 +64,31 @@ namespace dsp::loop {
             const float attackMu = (type == AGC_INSTANT_ATTACK) ? 1.0f : releaseMu;
 
             for (int i = 0; i < count; i++) {
+                if (skip > 0) {
+                    skip--;
+                    out[i] = T{};
+                    continue;
+                }
+
                 float f;
                 if constexpr (std::is_same_v<T, complex_t>) {
                     f = in[i].amplitude();
                 }
                 if constexpr (std::is_same_v<T, float>) {
                     f = fabsf(in[i]);
+                }
+                if constexpr (std::is_same_v<T, stereo_t>) {
+                    f = std::max<float>(fabsf(in[i].l), fabsf(in[i].r));
+                }
+
+                // Start from the first sample. Leading silence (closed squelch) is not one.
+                if (!seeded) {
+                    if (!std::isfinite(f) || f <= 0.0f) {
+                        out[i] = T{};
+                        continue;
+                    }
+                    amp = f;
+                    seeded = true;
                 }
 
                 // A single NaN/Inf sample must not poison the envelope forever
@@ -99,7 +125,9 @@ namespace dsp::loop {
 
         AGCType _type;
         float _mu;
-        float amp = 1.0f;
+        float amp = 0.0f;
+        bool seeded = false;
+        int skip = 0;
 
     };
 }

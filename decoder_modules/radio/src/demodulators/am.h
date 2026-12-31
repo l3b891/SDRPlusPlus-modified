@@ -42,7 +42,11 @@ namespace demod {
                 _config->conf[name][getName()]["carrierAgc"] = carrierAgc;
                 _config->release(true);
             }
-            agc.draw("am_" + name, _config, name, getName(), demod, getAFSampleRate());
+            if (agc.draw("am_" + name, _config, name, getName())) {
+                // Only affects the carrier AGC, the audio AGC is applied by the radio module
+                demod.setAGCType(agc.getType());
+                demod.setAGCMu(agc.rate / getAFSampleRate());
+            }
         }
 
         void setBandwidth(double bandwidth) { demod.setBandwidth(bandwidth); }
@@ -69,6 +73,7 @@ namespace demod {
         bool getNBAllowed() { return false; }
         bool getHighPassAllowed() { return true; }
         bool getSquelchAllowed() { return true; }
+        AGCSettings* getAudioAGC() { return carrierAgc ? NULL : &agc; }
         dsp::stream<dsp::stereo_t>* getOutput() { return &demod.out; }
 
     private:

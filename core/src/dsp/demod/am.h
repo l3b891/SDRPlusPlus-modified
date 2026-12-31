@@ -32,7 +32,7 @@ namespace dsp::demod {
             _samplerate = samplerate;
 
             carrierAgc.init(NULL, agcType, agcMu);
-            audioAgc.init(NULL, agcType, agcMu);
+            audioAgc.init(NULL, loop::AGC_OFF, 0.0); // Audio AGC runs after the AF filters
             dcBlock.init(NULL, dcBlockRate);
             lpfTaps = taps::lowPass(bandwidth / 2.0, (bandwidth / 2.0) * 0.1, samplerate);
             lpf.init(NULL, lpfTaps);
@@ -70,14 +70,12 @@ namespace dsp::demod {
             assert(base_type::_block_init);
             std::lock_guard<std::recursive_mutex> lck(base_type::ctrlMtx);
             carrierAgc.setType(type);
-            audioAgc.setType(type);
         }
 
         void setAGCMu(double mu) {
             assert(base_type::_block_init);
             std::lock_guard<std::recursive_mutex> lck(base_type::ctrlMtx);
             carrierAgc.setMu(mu);
-            audioAgc.setMu(mu);
         }
 
         void setDCBlockRate(double rate) {
@@ -108,9 +106,6 @@ namespace dsp::demod {
             if constexpr (std::is_same_v<T, float>) {
                 volk_32fc_magnitude_32f(out, (lv_32fc_t*)in, count);
                 dcBlock.process(count, out, out);
-                if (_agcMode == AGCMode::AUDIO) {
-                    audioAgc.process(count, out, out);
-                }
                 {
                     std::lock_guard<std::mutex> lck(lpfMtx);
                     lpf.process(count, out, out);
@@ -119,9 +114,6 @@ namespace dsp::demod {
             if constexpr (std::is_same_v<T, stereo_t>) {
                 volk_32fc_magnitude_32f(audioAgc.out.writeBuf, (lv_32fc_t*)in, count);
                 dcBlock.process(count, audioAgc.out.writeBuf, audioAgc.out.writeBuf);
-                if (_agcMode == AGCMode::AUDIO) {
-                    audioAgc.process(count, audioAgc.out.writeBuf, audioAgc.out.writeBuf);
-                }
                 {
                     std::lock_guard<std::mutex> lck(lpfMtx);
                     lpf.process(count, audioAgc.out.writeBuf, audioAgc.out.writeBuf);

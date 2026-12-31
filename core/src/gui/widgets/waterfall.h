@@ -149,6 +149,9 @@ namespace ImGui {
         void setSNRSmoothing(bool enabled);
         void setSNRSmoothingSpeed(float speed);
 
+        // Median of the newest unzoomed FFT line, so it does not depend on zoom or window width
+        bool getNoiseFloor(float& floor);
+
         float* acquireLatestFFT(int& width);
         void releaseLatestFFT();
 
@@ -290,6 +293,7 @@ namespace ImGui {
         float* smoothingBuf = NULL;
         int currentFFTLine = 0;
         int fftLines = 0;
+        bool hasRawFFT = false;
 
         uint32_t* waterfallFb;
 
